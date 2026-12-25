@@ -72,6 +72,9 @@ h3.s{font-size:20px;margin:20px 0 6px}
 .mypick .bar button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:transparent;font-weight:600}
 .mypick .bar button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
 .mypick textarea{width:100%;margin-top:8px;min-height:70px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:8px}
+.wx{margin-top:10px;padding:10px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:15px}
+details.all{margin:6px 0 14px}details.all summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--good)}
+details.all td{white-space:nowrap}details.all td.meta{white-space:normal;min-width:170px}
 footer{padding:20px 0 30px;border-top:1px solid var(--line)}
 footer a{color:inherit}
 </style>
@@ -103,7 +106,7 @@ footer a{color:inherit}
 </main>
 
 <footer class="wrap meta">
-  Data from <a href="https://github.com/nflverse" target="_blank" rel="noopener">nflverse</a>. Lines are nflverse's consensus lines; ATS and over/under results are figured from the closing line. Stats in each preview only count games played before that week. Picks and notes are saved on this device only.
+  Data from <a href="https://github.com/nflverse" target="_blank" rel="noopener">nflverse</a>. Lines are nflverse's consensus lines; ATS and over/under results are figured from the closing line. Stats in each preview only count games played before that week. Weather: game-day conditions from the NFL's game data; forecasts from Open-Meteo, refreshed twice a day. Picks and notes are saved on this device only.
 </footer>
 
 <script>
@@ -175,6 +178,7 @@ function openGame(i,scroll){
       <div class="team r" style="--c:${esc(H.color)}">${esc(H.name)}<small>${esc(H.records.record)} · Home ${esc(H.records.home)} · ATS ${esc(H.records.ats)}</small></div>
     </div>
     <div class="info">${info.map(x=>`<span>${esc(x)}</span>`).join('')}</div>
+    ${wxLine(g)}
     ${g.final?`<div class="final">Final: ${esc(g.final.score)}${g.final.cover?` · ${g.final.cover==='Push'?'Push against the spread':esc(g.final.cover)+' covered'}`:''}${g.final.ou?` · ${esc(g.final.ou)}`:''}</div>`:''}
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-t="over">Overview</button>
@@ -198,6 +202,9 @@ function openGame(i,scroll){
   $('pnote').value=p.note||'';
   if(scroll&&innerWidth<820)$('preview').scrollIntoView({behavior:'smooth'});
 }
+function wxLine(g){const w=g.weather;if(!w)return g.final?'':'<div class="wx meta">Weather: forecast shows up within 7 days of kickoff.</div>';
+  const lab=w.kind==='forecast'?`Forecast at kickoff${w.asOf?' (as of '+new Date(w.asOf+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})+')':''}`:w.kind==='actual'?'Game-day weather':'Weather';
+  return `<div class="wx"><b>${esc(lab)}:</b> ${esc(w.text)}${w.note?` <span class="meta">· ${esc(w.note)}</span>`:''}</div>`}
 function lineFor(g,home){if(g.spreadLine==null)return'';const v=home?-g.spreadLine:g.spreadLine;return v===0?'PK':(v>0?'+':'')+v}
 
 function cmpRow(l,a,h,isRank){let ca='',ch='';if(isRank){const x=rk(a?.r),y=rk(h?.r);if(x&&y&&x!==y)x<y?ca='better':ch='better'}
@@ -238,7 +245,11 @@ function recent(g,A,H){
     <div class="scroll"><table><thead><tr><th>Wk</th><th>Opp</th><th>Result</th><th>Line</th><th>ATS</th><th>O/U</th></tr></thead><tbody>${
       t.recent.map(r=>`<tr><td>${esc(r.week)}</td><td>${esc(r.opp)}</td><td class="${cls(r.result)}">${esc(r.result)}</td><td>${esc(r.line)}</td><td class="${cls(r.ats)}">${esc(r.ats)}</td><td>${esc(r.ou)}</td></tr>`).join('')||'<tr><td colspan="6" class="meta">No games yet.</td></tr>'
     }</tbody></table></div>
-    <ul class="notes">${t.trends.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>
+    <ul class="notes">${t.trends.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+    ${t.all&&t.all.length?`<details class="all"><summary>All ${esc(g.id.slice(0,4))} games (${t.all.length})</summary>
+      <div class="scroll"><table><thead><tr><th>Wk</th><th>Opp</th><th>Result</th><th>Line</th><th>ATS</th><th>O/U</th><th>Weather</th></tr></thead><tbody>${
+      t.all.map(r=>`<tr><td>${esc(r.week)}</td><td>${esc(r.opp)}</td><td class="${cls(r.result)}">${esc(r.result)}</td><td>${esc(r.line)}</td><td class="${cls(r.ats)}">${esc(r.ats)}</td><td>${esc(r.ou)}</td><td class="meta">${esc(r.wx||'—')}</td></tr>`).join('')
+      }</tbody></table></div></details>`:''}</div>`).join('')}</div>
     <h3 class="s">Head to head (last 5)</h3>
     <div class="scroll"><table><thead><tr><th>When</th><th>Score</th><th>Winner</th><th>Covered</th></tr></thead><tbody>${
       g.h2h.map(h=>`<tr><td>${esc(h.date)}</td><td>${esc(h.score)}</td><td>${esc(h.winner)}</td><td>${esc(h.ats)}</td></tr>`).join('')||'<tr><td colspan="4" class="meta">No recent meetings.</td></tr>'

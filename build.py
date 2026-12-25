@@ -134,7 +134,7 @@ def load():
         data["player_week"].append(read_csv(fetch("stats_player", f"stats_player_week_{s}.csv", required=False)))
         data["inj"].append(read_csv(fetch("injuries", f"injuries_{s}.csv", required=False)))
         pbp_cols = ["game_id", "season", "week", "posteam", "defteam", "third_down_converted",
-                    "third_down_failed", "yardline_100", "fixed_drive", "fixed_drive_result"]
+                    "third_down_failed", "yardline_100", "fixed_drive", "fixed_drive_result", "weather"]
         p = fetch("pbp", f"play_by_play_{s}.csv.gz", required=False)
         data["pbp"].append(read_csv(p, usecols=lambda c: c in pbp_cols) if p else pd.DataFrame())
     for k in ("team_week", "player_week", "inj", "pbp"):
@@ -144,7 +144,8 @@ def load():
 
 
 # ---------------------------------------------------------------- team-game table
-def team_games(games, conf):
+def team_games(games, conf, wx=None):
+    wx = wx or {}
     """One row per team per finished game, with ATS and over/under results."""
     g = games[games["result"].notna()].copy()
     rows = []
@@ -174,6 +175,7 @@ def team_games(games, conf):
                 "res": "W" if margin > 0 else "L" if margin < 0 else "T",
                 "line": line, "ats": ats, "ou": ou,
                 "div": bool(r.div_game), "conf": conf.get(team) == conf.get(opp),
+                "wx": "Indoors" if r.roof in ("dome", "closed") else wx.get(r.game_id, ""),
             })
     return pd.DataFrame(rows)
 
@@ -406,7 +408,7 @@ def recent_games(tg_team, season, n=6):
             "week": short_week(r.season, r.week, season),
             "opp": ("vs " if r.home else "@ ") + r.opp,
             "result": f"{r.res} {int(r.pf)}-{int(r.pa)}",
-            "line": line_str(r.line), "ats": r.ats or "", "ou": r.ou or "",
+            "line": line_str(r.line), "ats": r.ats or "", "ou": r.ou or "", "wx": r.wx,
         })
     return out
 
@@ -446,7 +448,7 @@ def trends(name, rec, role_fav, is_home, div):
     return t
 
 
-def game_info(r):
+def game_info(r, wx_actual, forecasts):
     sl, tl = num(r.spread_line), num(r.total_line)
     if sl is None:
         spread = ""
@@ -473,6 +475,17 @@ def game_info(r):
         "homeQB": r.home_qb_name if isinstance(r.home_qb_name, str) else "",
         "final": None,
     }
+    roof = info["roof"]
+    if roof in ("dome", "closed"):
+        info["weather"] = {"kind": "indoors", "text": "Indoors" + (" (roof closed)" if roof == "closed" else " (dome)")}
+    elif num(r.result) is not None and wx_actual.get(r.game_id):
+        info["weather"] = {"kind": "actual", "text": wx_actual[r.game_id]}
+    elif r.game_id in forecasts:
+        f = forecasts[r.game_id]
+        info["weather"] = {"kind": "forecast", "text": f["text"], "asOf": f["asOf"],
+                           "note": "Retractable roof, may be closed" if roof == "open" or r.stadium_id in RETRACTABLE else ""}
+    else:
+        info["weather"] = None
     if num(r.result) is not None:
         hs, as_ = int(r.home_score), int(r.away_score)
         f = {"score": f"{r.away_team} {as_}, {r.home_team} {hs}"}
@@ -484,6 +497,118 @@ def game_info(r):
         info["final"] = f
     return info
 
+
+
+# ---------------------------------------------------------------- weather
+STADIUMS = {  # stadium_id: (lat, lon)
+    "ATL97": (33.7554, -84.4008), "BAL00": (39.2780, -76.6227), "BOS00": (42.0909, -71.2643),
+    "BUF00": (42.7738, -78.7870), "BUF01": (42.7738, -78.7870), "CAR00": (35.2258, -80.8528),
+    "CHI98": (41.8623, -87.6167), "CIN00": (39.0955, -84.5161), "CLE00": (41.5061, -81.6995),
+    "DAL00": (32.7473, -97.0945), "DEN00": (39.7439, -105.0201), "DET00": (42.3400, -83.0456),
+    "GNB00": (44.5013, -88.0622), "HOU00": (29.6847, -95.4107), "IND00": (39.7601, -86.1639),
+    "JAX00": (30.3239, -81.6373), "KAN00": (39.0489, -94.4839), "LAX01": (33.9535, -118.3392),
+    "MIA00": (25.9580, -80.2389), "MIN01": (44.9737, -93.2577), "NAS00": (36.1665, -86.7713),
+    "NOR00": (29.9511, -90.0812), "NYC01": (40.8135, -74.0745), "PHI00": (39.9008, -75.1675),
+    "PHO00": (33.5276, -112.2626), "PIT00": (40.4468, -80.0158), "SEA00": (47.5952, -122.3316),
+    "SFO01": (37.4030, -121.9700), "TAM00": (27.9759, -82.5033), "VEG00": (36.0909, -115.1833),
+    "WAS00": (38.9077, -76.8645), "LON00": (51.5560, -0.2796), "LON02": (51.6043, -0.0664),
+    "MEX00": (19.3029, -99.1505), "MUN01": (48.2188, 11.6247), "MAD01": (40.4531, -3.6883),
+    "PAR00": (48.9245, 2.3602), "RIO00": (-22.9122, -43.2302), "MEL00": (-37.8200, 144.9834),
+}
+RETRACTABLE = {"ATL97", "HOU00", "IND00", "PHO00", "DAL00"}
+WX_CODES = [(0, "Clear"), (1, "Mostly clear"), (2, "Partly cloudy"), (3, "Cloudy"), (48, "Fog"),
+            (57, "Drizzle"), (67, "Rain"), (77, "Snow"), (82, "Rain showers"), (86, "Snow showers"),
+            (99, "Thunderstorms")]
+
+
+def wx_word(code):
+    for top, word in WX_CODES:
+        if code <= top:
+            return word
+    return ""
+
+
+def short_weather(w):
+    """'Sunny Temp: 78° F, Humidity: 70%, Wind: SW 6 mph' -> 'Sunny, 78°F, wind SW 6'"""
+    if not isinstance(w, str) or not w.strip():
+        return ""
+    import re
+    cond = w.split("Temp:")[0].strip(" ,")
+    t = re.search(r"Temp:\s*(-?\d+)", w)
+    wd = re.search(r"Wind:\s*([A-Za-z]*)\s*(\d+)", w)
+    parts = [cond] if cond else []
+    if t:
+        parts.append(f"{t.group(1)}°F")
+    if wd:
+        parts.append(f"wind {(wd.group(1) + ' ') if wd.group(1) else ''}{wd.group(2)} mph")
+    elif re.search(r"Wind:\s*(calm|0)", w, re.I):
+        parts.append("calm")
+    return ", ".join(parts)
+
+
+def fetch_forecasts(games, season):
+    """Open-Meteo forecast at kickoff for upcoming outdoor/retractable games in the next 7 days."""
+    path = os.path.join(OUT, f"weather_{season}.json")
+    try:
+        cache = json.load(open(path))
+    except Exception:
+        cache = {}
+    today = dt.date.today()
+    up = games[(games.season == season) & games.result.isna()].copy()
+    up["d"] = pd.to_datetime(up.gameday).dt.date
+    up = up[(up.d >= today) & (up.d <= today + dt.timedelta(days=7))]
+    by_stadium = {}
+    for r in up.itertuples():
+        roof = r.roof if isinstance(r.roof, str) else ""
+        if roof == "dome" or r.stadium_id not in STADIUMS:
+            continue
+        by_stadium.setdefault(r.stadium_id, []).append(r)
+    for sid, rows in by_stadium.items():
+        lat, lon = STADIUMS[sid]
+        url = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
+               "&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,snowfall"
+               "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch"
+               "&timezone=America%%2FNew_York&forecast_days=9" % (lat, lon))
+        try:
+            mock = os.environ.get("WEATHER_MOCK")
+            if mock:
+                h = json.load(open(mock))["hourly"]
+            else:
+                req = urllib.request.Request(url, headers={"User-Agent": "nfl-picks-site"})
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    h = json.load(resp)["hourly"]
+        except Exception as e:
+            print(f"  weather for {sid} failed ({e}); keeping last forecast")
+            continue
+        times = h.get("time", [])
+        for r in rows:
+            hh = int(str(r.gametime).split(":")[0]) if isinstance(r.gametime, str) else 13
+            # kickoff hour plus the next 3 hours (about the length of a game)
+            want = [f"{r.gameday}T{(hh + k):02d}:00" for k in range(4) if hh + k < 24]
+            idx = [times.index(t) for t in want if t in times]
+            if not idx:
+                continue
+            g = lambda k, i: (h.get(k) or [None] * len(times))[i]
+            i0 = idx[0]
+            temp = g("temperature_2m", i0)
+            winds = [g("wind_speed_10m", i) or 0 for i in idx]
+            gusts = [g("wind_gusts_10m", i) or 0 for i in idx]
+            pops = [g("precipitation_probability", i) or 0 for i in idx]
+            snow = sum(g("snowfall", i) or 0 for i in idx)
+            codes = [g("weather_code", i) or 0 for i in idx]
+            parts = [wx_word(max(codes))]
+            if temp is not None:
+                parts.append(f"{round(temp)}°F")
+            parts.append(f"wind {round(max(winds))} mph" + (f" (gusts {round(max(gusts))})" if max(gusts) >= max(winds) + 8 else ""))
+            if max(pops) >= 20:
+                snowy = snow > 0 or 71 <= max(codes) <= 77 or 85 <= max(codes) <= 86
+                parts.append(f"{round(max(pops))}% chance of {'snow' if snowy else 'rain'}")
+            if snow >= 0.5:
+                parts.append(f"~{snow:.1f} in. snow")
+            cache[r.game_id] = {"text": ", ".join(p for p in parts if p), "asOf": today.isoformat(),
+                                "windy": max(winds) >= 15, "wet": max(pops) >= 50}
+    json.dump(cache, open(path, "w"), separators=(",", ":"))
+    return cache
 
 # ---------------------------------------------------------------- line history
 def update_lines(games, season):
@@ -513,7 +638,13 @@ def main():
     conf = dict(zip(teams.team_abbr, teams.team_conf))
     names = dict(zip(teams.team_abbr, teams.team_name))
     colors = dict(zip(teams.team_abbr, teams.team_color))
-    tg_all = team_games(games, conf)
+    pbp = data["pbp"]
+    wx_actual = {}
+    if not pbp.empty and "weather" in pbp:
+        w = pbp[pbp["weather"].notna()].drop_duplicates("game_id")
+        wx_actual = {gid: short_weather(x) for gid, x in zip(w.game_id, w.weather)}
+    tg_all = team_games(games, conf, wx_actual)
+    forecasts = fetch_forecasts(games, season)
     pw = data["player_week"]
     os.makedirs(os.path.join(OUT, str(season)), exist_ok=True)
     lines = update_lines(games, season)
@@ -535,7 +666,7 @@ def main():
         lt = league_table(data, tg_all, basis_season, basis_week)
         out_games = []
         for r in wg.itertuples(index=False):
-            info = game_info(r)
+            info = game_info(r, wx_actual, forecasts)
             sides = []
             for team, is_home in ((r.away_team, False), (r.home_team, True)):
                 tg = tg_all[(tg_all.team == team) & (((tg_all.season == season) & (tg_all.week < wk))
@@ -550,6 +681,7 @@ def main():
                     "players": player_block(pw, team, basis_season, basis_week, season) if not pw.empty else [],
                     "injuries": injury_block(data["inj"], team, season, wk),
                     "recent": recent_games(tg[tg.season >= season - 1], season),
+                    "all": recent_games(tg[tg.season == season], season, n=25),
                     "trends": trends(names.get(team, team).split()[-1], rec, fav, is_home, info["div"]),
                 })
             info["teams"] = sides
