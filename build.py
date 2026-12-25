@@ -123,13 +123,26 @@ def passer_rating(cmp, att, yds, td, ints):
 
 
 # ---------------------------------------------------------------- load
+FIRST_SITE_SEASON = int(os.environ.get("FIRST_SITE_SEASON", "2025"))
+
+
+def past_to_build(season):
+    """Finished seasons shown on the site that haven't been built yet (built once, then left alone)."""
+    force = os.environ.get("REBUILD_PAST") == "1"
+    return [s for s in range(FIRST_SITE_SEASON, season)
+            if force or not os.path.exists(os.path.join(OUT, str(s), "week-1.json"))]
+
+
 def load():
     print("Downloading nflverse data…")
     games = read_csv(fetch("schedules", "games.csv"))
     teams = read_csv(fetch("teams", "teams_colors_logos.csv"))
     season = int(games["season"].max())
-    data = {"games": games, "teams": teams, "season": season, "team_week": [], "player_week": [], "inj": [], "pbp": []}
-    for s in (season - 1, season):
+    past = past_to_build(season)
+    need = sorted({season - 1, season} | {x for p in past for x in (p - 1, p)})
+    data = {"games": games, "teams": teams, "season": season, "past": past,
+            "team_week": [], "player_week": [], "inj": [], "pbp": []}
+    for s in need:
         data["team_week"].append(read_csv(fetch("stats_team", f"stats_team_week_{s}.csv", required=False)))
         data["player_week"].append(read_csv(fetch("stats_player", f"stats_player_week_{s}.csv", required=False)))
         data["inj"].append(read_csv(fetch("injuries", f"injuries_{s}.csv", required=False)))
@@ -822,40 +835,20 @@ def update_lines(games, season):
 
 
 # ---------------------------------------------------------------- main
-def main():
-    data = load()
-    games, season = data["games"], data["season"]
-    teams = data["teams"]
-    conf = dict(zip(teams.team_abbr, teams.team_conf))
-    names = dict(zip(teams.team_abbr, teams.team_name))
-    colors = dict(zip(teams.team_abbr, teams.team_color))
-    colors2 = dict(zip(teams.team_abbr, teams.team_color2))
-    nicks = dict(zip(teams.team_abbr, teams.team_nick))
-    pbp = data["pbp"]
-    wx_actual = {}
-    if not pbp.empty and "weather" in pbp:
-        w = pbp[pbp["weather"].notna()].drop_duplicates("game_id")
-        wx_actual = {gid: short_weather(x) for gid, x in zip(w.game_id, w.weather)}
-    tg_all = team_games(games, conf, wx_actual)
-    forecasts = fetch_forecasts(games, season)
-    wxt = qbt = None
-    try:
-        import weather_history as wh
-        wh.ensure(season)
-        wxt = wx_games_table(data, games, season)
-        qbt = qb_games_table(data)
-    except Exception as e:  # weather history is a bonus; never let it break the site
-        print(f"  weather history skipped: {e}")
-    pw = data["player_week"]
+def build_season(ctx, season, is_current):
+    data, games, tg_all = ctx["data"], ctx["games"], ctx["tg_all"]
+    names, colors, colors2, nicks = ctx["names"], ctx["colors"], ctx["colors2"], ctx["nicks"]
+    wx_actual, wxt, qbt, pw = ctx["wx_actual"], ctx["wxt"], ctx["qbt"], ctx["pw"]
+    forecasts = ctx["forecasts"] if is_current else {}
+    lines = update_lines(games, season) if is_current else {}
     os.makedirs(os.path.join(OUT, str(season)), exist_ok=True)
-    lines = update_lines(games, season)
 
     sg = games[games.season == season]
     weeks = sorted(int(w) for w in sg.week.unique())
     unplayed = sg[sg.result.isna()]
     current_week = int(unplayed.week.min()) if len(unplayed) else weeks[-1]
     index_weeks = []
-    print(f"Building {season}: weeks {weeks[0]}–{weeks[-1]}, current week {current_week}")
+    print(f"Building {season}: weeks {weeks[0]}–{weeks[-1]}" + (f", current week {current_week}" if is_current else ""))
 
     for wk in weeks:
         wg = sg[sg.week == wk].sort_values(["gameday", "gametime"])
@@ -877,7 +870,8 @@ def main():
                 sl = info["spreadLine"]
                 fav = None if sl is None or sl == 0 else ((sl > 0) == is_home)
                 sides.append({
-                    "abbr": team, "name": names.get(team, team), "color": colors.get(team, "#444"), "color2": colors2.get(team, "#999"), "nick": nicks.get(team, team),
+                    "abbr": team, "name": names.get(team, team), "color": colors.get(team, "#444"),
+                    "color2": colors2.get(team, "#999"), "nick": nicks.get(team, team),
                     "records": rec, "ranks": team_rankings(lt, team),
                     "players": player_block(pw, team, basis_season, basis_week, season) if not pw.empty else [],
                     "injuries": injury_block(data["inj"], team, season, wk),
@@ -900,13 +894,50 @@ def main():
             json.dump(doc, f, separators=(",", ":"))
         index_weeks.append({"week": wk, "label": week_label(wk), "games": len(out_games),
                             "done": bool(wg.result.notna().all())})
+    return index_weeks, current_week
+
+
+def main():
+    data = load()
+    games, season = data["games"], data["season"]
+    teams = data["teams"]
+    conf = dict(zip(teams.team_abbr, teams.team_conf))
+    ctx = {"data": data, "games": games,
+           "names": dict(zip(teams.team_abbr, teams.team_name)),
+           "colors": dict(zip(teams.team_abbr, teams.team_color)),
+           "colors2": dict(zip(teams.team_abbr, teams.team_color2)),
+           "nicks": dict(zip(teams.team_abbr, teams.team_nick)),
+           "pw": data["player_week"], "wxt": None, "qbt": None}
+    # Game-day weather text: cached past seasons plus the play-by-play files loaded this run.
+    wx_actual = {}
+    cache_wx = os.path.join(os.environ.get("CACHE_DIR", "cache"), "wx_games.csv")
+    if os.path.exists(cache_wx):
+        c = pd.read_csv(cache_wx)
+        c = c[c["weather"].notna()]
+        wx_actual.update({gid: short_weather(x) for gid, x in zip(c.game_id, c.weather)})
+    pbp = data["pbp"]
+    if not pbp.empty and "weather" in pbp:
+        w = pbp[pbp["weather"].notna()].drop_duplicates("game_id")
+        wx_actual.update({gid: short_weather(x) for gid, x in zip(w.game_id, w.weather)})
+    ctx["wx_actual"] = wx_actual
+    ctx["tg_all"] = team_games(games, conf, wx_actual)
+    ctx["forecasts"] = fetch_forecasts(games, season)
+    try:
+        import weather_history as wh
+        wh.ensure(season)
+        ctx["wxt"] = wx_games_table(data, games, season)
+        ctx["qbt"] = qb_games_table(data)
+    except Exception as e:  # weather history is a bonus; never let it break the site
+        print(f"  weather history skipped: {e}")
 
     idx_path = os.path.join(OUT, "index.json")
     try:
         idx = json.load(open(idx_path))
     except Exception:
         idx = {"seasons": {}}
-    idx["seasons"][str(season)] = index_weeks
+    for past in data["past"]:
+        idx["seasons"][str(past)], _ = build_season(ctx, past, False)
+    idx["seasons"][str(season)], current_week = build_season(ctx, season, True)
     idx["current"] = {"season": season, "week": current_week}
     idx["updated"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     json.dump(idx, open(idx_path, "w"), indent=1)
