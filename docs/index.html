@@ -107,6 +107,9 @@ details.wxh h4{margin:14px 0 4px;font-size:15px}
 .seg.sub{margin-bottom:12px}.seg.sub button{min-height:42px;border-radius:22px}
 .seg.sub button[aria-pressed=true]{background:#17803d;border-color:#17803d;color:#fff}
 .cnt{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--red);color:#fff;font-size:12px}
+.cmph th{padding:10px 0 12px;border-bottom:5px solid var(--ca);color:var(--ink);font-size:16px}
+.cmph th:nth-child(2){border-image:linear-gradient(90deg,var(--ca) 50%,var(--ch) 50%) 1}.cmph th:last-child{border-bottom-color:var(--ch)}
+.cmph th:last-child{text-align:right}.tm.r{justify-content:flex-end}
 footer{padding:20px 0 30px;border-top:1px solid var(--line)}
 footer a{color:inherit}
 </style>
@@ -272,7 +275,7 @@ function overview(A,H){
   const sec=t=>`<tr class="sec"><td colspan="3">${t}</td></tr>`;
   CA=col(A.color);CH=col(H.color);if(lum(CA)<.02&&lum(CH)<.02)CH=col(H.color2);
   return `<p class="meta">League rank out of 32 in parentheses. Longer bar = better rank; green text = the better of the two.</p>
-  <table class="cmp"><thead><tr><th>${esc(A.abbr)}</th><th></th><th style="text-align:right">${esc(H.abbr)}</th></tr></thead><tbody>
+  <table class="cmp"><thead><tr class="cmph" style="--ca:${col(A.color)};--ch:${col(H.color)}"><th><span class="tm">${badge(A)}<b>${esc(A.nick||A.name)}</b></span></th><th></th><th><span class="tm r"><b>${esc(H.nick||H.name)}</b>${badge(H)}</span></th></tr></thead><tbody>
   ${sec('Records')}${R.map(([l,k])=>cmpRow(l,a[k],h[k])).join('')}
   ${sec('Against the spread')}${S.map(([l,k])=>cmpRow(l,a[k],h[k])).join('')}
   ${sec('Offense')}${O.map(([l,k])=>cmpRow(l,ar.off[k],hr.off[k],1)).join('')}
