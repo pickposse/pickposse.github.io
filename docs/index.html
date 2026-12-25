@@ -101,6 +101,12 @@ details.wxh{margin-top:10px;padding:10px 14px;border-radius:12px;border:1px soli
 details.wxh summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-family:Oswald,sans-serif;font-size:18px}
 details.wxh h4{margin:14px 0 4px;font-size:15px}
 .wxr{padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}.wxr.base{color:var(--mut);border-bottom:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 8px}
+.seg button{min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--card);font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.seg.teams button[aria-pressed=true]{border-color:var(--tc);background:color-mix(in srgb,var(--tc) 14%,var(--card))}
+.seg.sub{margin-bottom:12px}.seg.sub button{min-height:42px;border-radius:22px}
+.seg.sub button[aria-pressed=true]{background:#17803d;border-color:#17803d;color:#fff}
+.cnt{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--red);color:#fff;font-size:12px}
 footer{padding:20px 0 30px;border-top:1px solid var(--line)}
 footer a{color:inherit}
 </style>
@@ -194,7 +200,7 @@ function renderGames(){
 }
 $('games').addEventListener('click',e=>{const b=e.target.closest('.g');if(b)openGame(+b.dataset.i,true)});
 
-function openGame(i,scroll){
+function openGame(i,scroll){PT=0;PV='players';
   const g=doc.games[i],[A,H]=g.teams;current={i,g};
   document.querySelectorAll('.g').forEach(b=>b.setAttribute('aria-current',String(+b.dataset.i===i)));
   history.replaceState(null,'',`#${doc.season}-w${doc.week}-${g.id}`);
@@ -274,17 +280,24 @@ function overview(A,H){
   ${sec('Turnovers')}${cmpRow('Turnover differential',ar.tot.toDiff,hr.tot.toDiff,1)}
   </tbody></table>`;
 }
+let PT=0,PV='players';
 function players(A,H){
-  return `<div class="two">${[A,H].map(t=>`<div>
-    <h3>${badge(t)} ${esc(t.name)}</h3>
-    <div class="scroll"><table><thead><tr><th>Player</th><th>Season</th></tr></thead><tbody>${
+  const T=[A,H],t=T[PT]||A;
+  const out=t.injuries.filter(j=>/^(Out|Doubtful|Questionable)/.test(j.status)).length;
+  const body=PV==='players'
+    ?`<div class="scroll"><table><thead><tr><th>Player</th><th>Season</th></tr></thead><tbody>${
       t.players.map(p=>`<tr><td><b>${esc(p.name)}</b><br><span class="meta">${esc(p.pos)} · ${p.g} g</span></td><td>${esc(p.season)}${p.recent?`<br><span class="meta">${esc(p.recent)}</span>`:''}</td></tr>`).join('')||'<tr><td colspan="2" class="meta">No player stats yet.</td></tr>'
-    }</tbody></table></div>
-    <h3 class="s">Injury report</h3>
-    <table><tbody>${
+      }</tbody></table></div>`
+    :`<table><tbody>${
       t.injuries.map(j=>`<tr><td><b>${esc(j.name)}</b> <span class="meta">${esc(j.pos)}</span><br><span class="meta">${esc([j.injury,j.practice&&'Practice: '+j.practice].filter(Boolean).join(' · '))}</span></td><td style="text-align:right"><span class="st ${esc(j.status.split(' ')[0])}">${esc(j.status)}</span></td></tr>`).join('')||'<tr><td class="meta">No injuries reported yet this week.</td></tr>'
-    }</tbody></table></div>`).join('')}</div>
-    <p class="meta">Injury reports fill in through the week (Wednesday–Friday practice reports, game status Friday).</p>`;
+      }</tbody></table>
+      <p class="meta">Injury reports fill in through the week (Wednesday–Friday practice reports, game status Friday).</p>`;
+  return `<div class="seg teams">${T.map((x,i)=>`<button data-pt="${i}" aria-pressed="${i===PT}" style="--tc:${col(x.color)}">${badge(x)} ${esc(x.nick||x.name)}</button>`).join('')}</div>
+  <div class="seg sub">
+    <button data-pv="players" aria-pressed="${PV==='players'}">Key players</button>
+    <button data-pv="inj" aria-pressed="${PV==='inj'}">Injuries${out?` <span class="cnt">${out}</span>`:''}</button>
+  </div>
+  ${body}`;
 }
 function recent(g,A,H){
   const cls=v=>/^W/.test(v)?'W':/^L/.test(v)?'L':'';
@@ -310,6 +323,8 @@ function recent(g,A,H){
 $('preview').addEventListener('click',e=>{
   const t=e.target.closest('[data-t]');
   if(t){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b===t)));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='tab-'+t.dataset.t));return}
+  const pt=e.target.closest('[data-pt],[data-pv]');
+  if(pt&&current){if(pt.dataset.pt!=null)PT=+pt.dataset.pt;else PV=pt.dataset.pv;const [A,H]=current.g.teams;$('tab-players').innerHTML=players(A,H);return}
   const s=e.target.closest('[data-side]');
   if(s&&current){const picks=store.get('nflp:picks',{});const p=picks[current.g.id]||{};p.side=p.side===s.dataset.side?'':s.dataset.side;picks[current.g.id]=p;store.set('nflp:picks',picks);
     document.querySelectorAll('[data-side]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.side===p.side)));renderGames();updateMyRecord()}
