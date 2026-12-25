@@ -1,0 +1,38 @@
+name: Update NFL data
+
+on:
+  schedule:
+    # 6:17 AM and 5:17 PM Eastern (11:17 and 22:17 UTC) every day.
+    # The evening run picks up Friday's final injury designations.
+    - cron: "17 11,22 * * *"
+  workflow_dispatch: {}   # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas==2.2.3
+      - run: python build.py
+      - name: Save new data
+        run: |
+          git config user.name "nfl-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/data
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update data $(date -u +%Y-%m-%d)"
+            git push
+          fi

@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NFL picks preview</title>
+<meta name="description" content="Weekly NFL matchup previews for picks against the spread: records, ATS splits, rankings, players, injuries and recent games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1410);--ink:light-dark(#121212,#eef2ee);--mut:light-dark(#5b645e,#9aa69e);--turf:#17603a;--turf2:light-dark(#e6f0e9,#16261c);--line:light-dark(#dfe5e0,#26352b);--red:#d7261e;--card:light-dark(#f6f8f6,#131d17);--good:light-dark(#17603a,#5fd08f);--warn:light-dark(#b26a00,#f0b44c)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Oswald,Impact,sans-serif;font-weight:600;line-height:1.05;margin:0}
+button,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.scroll{overflow-x:auto}
+.meta{color:var(--mut);font-size:13px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+header{background:var(--turf);color:#fff;padding:20px 0 16px;background-image:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),rgba(255,255,255,.12) calc(10% - 2px) 10%)}
+header h1{font-size:clamp(30px,7vw,46px)}
+header p{margin:6px 0 12px;opacity:.9}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar select{min-height:44px;border-radius:8px;border:0;padding:0 12px;background:#fff;color:#121212}
+#myrec{font-size:14px;background:rgba(0,0,0,.22);padding:8px 12px;border-radius:8px}
+
+main{padding:18px 0 40px}
+.grid{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:20px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.side h2{font-size:22px;margin-bottom:4px}
+#games{display:grid;gap:8px;margin-top:10px}
+.g{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;text-align:left;width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.g[aria-current=true]{border-color:var(--turf);box-shadow:inset 4px 0 0 var(--turf)}
+.g b{font-weight:600}
+.g .ln{font-family:Oswald,sans-serif;font-size:18px;text-align:right}
+.g .k{grid-column:1/-1;color:var(--mut);font-size:13px}
+.pick{color:var(--red);font-weight:600}
+.empty{padding:24px;border:1px dashed var(--line);border-radius:10px;color:var(--mut)}
+
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:16px;border-radius:12px;background:var(--turf2)}
+.team{font-family:Oswald,sans-serif;font-size:clamp(22px,4.5vw,34px);line-height:1.05;border-left:6px solid var(--c);padding-left:10px}
+.team.r{text-align:right;border-left:0;border-right:6px solid var(--c);padding:0 10px 0 0}
+.team small{display:block;font-family:Inter,sans-serif;font-size:13px;color:var(--mut);margin-top:4px}
+.mid{text-align:center;font-family:Oswald,sans-serif}
+.mid .sp{font-size:clamp(24px,5vw,38px);color:var(--red)}
+.mid .meta{font-family:Inter,sans-serif}
+.info{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 2px 0;font-size:14px;color:var(--mut)}
+.final{margin-top:10px;padding:10px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-weight:600}
+.tabs{display:flex;gap:6px;margin:14px 0 8px;overflow-x:auto;padding-bottom:4px}
+.tabs button{flex:none;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:transparent;font-weight:500}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.panel{display:none}.panel.on{display:block}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:500;text-align:left}
+.cmp td{text-align:center}.cmp td:first-child{text-align:left;font-weight:600}.cmp td:last-child{text-align:right;font-weight:600}
+.cmp td.lab{color:var(--mut);font-size:13px;font-weight:400}
+.cmp tr.sec td{text-align:left;font-family:Oswald,sans-serif;font-size:17px;padding-top:16px;color:var(--ink)}
+.rk{font-size:13px;font-weight:500;color:var(--mut)}
+.better{color:var(--good)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
+.two h3{font-size:20px;margin:6px 0}
+h3.s{font-size:20px;margin:20px 0 6px}
+.st{font-weight:600}.st.Out{color:var(--red)}.st.Doubtful{color:var(--red)}.st.Questionable{color:var(--warn)}
+.W{color:var(--good);font-weight:600}.L{color:var(--red);font-weight:600}
+.notes{padding-left:18px}.notes li{margin:5px 0}
+.mypick{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:12px}
+.mypick .bar button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:transparent;font-weight:600}
+.mypick .bar button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.mypick textarea{width:100%;margin-top:8px;min-height:70px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:8px}
+footer{padding:20px 0 30px;border-top:1px solid var(--line)}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>NFL picks preview</h1>
+    <p>Records, ATS splits, rankings, players, injuries and recent games for every matchup. Updated daily from nflverse.</p>
+    <div class="bar">
+      <select id="season" aria-label="Season"></select>
+      <select id="week" aria-label="Week"></select>
+      <span id="myrec" hidden></span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="grid">
+    <section class="side">
+      <h2 id="slateTitle">Loading…</h2>
+      <div class="meta" id="slateMeta"></div>
+      <div id="games"></div>
+    </section>
+    <section id="preview">
+      <div class="empty">Pick a game to see the full preview.</div>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap meta">
+  Data from <a href="https://github.com/nflverse" target="_blank" rel="noopener">nflverse</a>. Lines are nflverse's consensus lines; ATS and over/under results are figured from the closing line. Stats in each preview only count games played before that week. Picks and notes are saved on this device only.
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const rk=v=>{const n=parseInt(String(v),10);return isNaN(n)?null:n};
+let idx=null,doc=null,current=null;
+const weekCache={};
+
+async function getJSON(p){const r=await fetch(p,{cache:'no-cache'});if(!r.ok)throw new Error(r.status);return r.json()}
+
+async function boot(){
+  try{idx=await getJSON('data/index.json')}catch(e){$('slateTitle').textContent='No data yet';$('slateMeta').textContent='The first update hasn\'t run yet. Check back in a few minutes.';return}
+  const seasons=Object.keys(idx.seasons).sort().reverse();
+  $('season').innerHTML=seasons.map(s=>`<option>${esc(s)}</option>`).join('');
+  const hash=location.hash.match(/^#(\d{4})-w(\d+)(?:-(.+))?$/);
+  const season=hash&&idx.seasons[hash[1]]?hash[1]:String(idx.current.season);
+  $('season').value=season;
+  fillWeeks(hash&&hash[1]===season?+hash[2]:(+season===idx.current.season?idx.current.week:null));
+  await loadWeek(hash?hash[3]:null);
+  updateMyRecord();
+}
+function fillWeeks(sel){
+  const ws=idx.seasons[$('season').value]||[];
+  $('week').innerHTML=ws.map(w=>`<option value="${w.week}">${esc(w.label)}${w.done?'':(+$('season').value===idx.current.season&&w.week===idx.current.week?' (this week)':'')}</option>`).join('');
+  $('week').value=String(sel&&ws.some(w=>w.week===sel)?sel:ws[ws.length-1]?.week);
+}
+$('season').addEventListener('change',()=>{fillWeeks(null);loadWeek()});
+$('week').addEventListener('change',()=>loadWeek());
+
+async function loadWeek(openId){
+  const s=$('season').value,w=$('week').value,key=s+'-'+w;
+  $('games').innerHTML='';$('slateMeta').textContent='Loading…';
+  try{doc=weekCache[key]||(weekCache[key]=await getJSON(`data/${s}/week-${w}.json`))}catch{$('slateMeta').textContent='Couldn\'t load that week.';return}
+  renderGames();
+  const i=openId?doc.games.findIndex(g=>g.id===openId):-1;
+  if(i>=0)openGame(i,false);else{current=null;$('preview').innerHTML='<div class="empty">Pick a game to see the full preview.</div>';history.replaceState(null,'',`#${s}-w${w}`)}
+}
+
+function renderGames(){
+  $('slateTitle').textContent=`${doc.label} · ${doc.season}`;
+  $('slateMeta').textContent=`${doc.games.length} games · stats: ${doc.basis} · updated ${new Date(doc.updated).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}`;
+  const picks=store.get('nflp:picks',{});
+  $('games').innerHTML=doc.games.map((g,i)=>{
+    const p=picks[g.id];
+    const sub=g.final?`Final: ${g.final.score}${g.final.cover?` · ${g.final.cover==='Push'?'Push':g.final.cover+' covered'}`:''}`:g.kickoff;
+    let mine='';
+    if(p&&p.side){const t=p.side==='away'?g.away:g.home;let res='';if(g.final&&g.final.cover){res=g.final.cover==='Push'?' (push)':g.final.cover===t?' ✓':' ✗'}mine=` · <span class="pick">My pick: ${esc(t)}${res}</span>`}
+    return `<button class="g" data-i="${i}" aria-current="${current&&current.i===i}">
+      <span><b>${esc(g.teams[0].name)}</b><br>at <b>${esc(g.teams[1].name)}</b></span>
+      <span class="ln">${esc(g.spread||'—')}<br><span class="meta">O/U ${esc(g.total||'—')}</span></span>
+      <span class="k">${esc(sub)}${mine}</span></button>`}).join('');
+}
+$('games').addEventListener('click',e=>{const b=e.target.closest('.g');if(b)openGame(+b.dataset.i,true)});
+
+function openGame(i,scroll){
+  const g=doc.games[i],[A,H]=g.teams;current={i,g};
+  document.querySelectorAll('.g').forEach(b=>b.setAttribute('aria-current',String(+b.dataset.i===i)));
+  history.replaceState(null,'',`#${doc.season}-w${doc.week}-${g.id}`);
+  const info=[g.kickoff,g.stadium,g.roof&&g.roof!=='outdoors'?g.roof:'',g.temp!=null?`${g.temp}°F`:'',g.wind!=null?`wind ${g.wind} mph`:'',
+    g.awayML!=null?`ML ${A.abbr} ${g.awayML>0?'+':''}${g.awayML} / ${H.abbr} ${g.homeML>0?'+':''}${g.homeML}`:'',
+    g.awayRest!=null?`Rest: ${A.abbr} ${g.awayRest}d, ${H.abbr} ${g.homeRest}d`:'',g.div?'Division game':'',g.neutral?'Neutral site':''].filter(Boolean);
+  $('preview').innerHTML=`
+    <div class="top">
+      <div class="team" style="--c:${esc(A.color)}">${esc(A.name)}<small>${esc(A.records.record)} · Away ${esc(A.records.away)} · ATS ${esc(A.records.ats)}</small></div>
+      <div class="mid"><div class="sp">${esc(g.spread||'—')}</div><div class="meta">${g.total?'O/U '+esc(g.total):''}</div></div>
+      <div class="team r" style="--c:${esc(H.color)}">${esc(H.name)}<small>${esc(H.records.record)} · Home ${esc(H.records.home)} · ATS ${esc(H.records.ats)}</small></div>
+    </div>
+    <div class="info">${info.map(x=>`<span>${esc(x)}</span>`).join('')}</div>
+    ${g.final?`<div class="final">Final: ${esc(g.final.score)}${g.final.cover?` · ${g.final.cover==='Push'?'Push against the spread':esc(g.final.cover)+' covered'}`:''}${g.final.ou?` · ${esc(g.final.ou)}`:''}</div>`:''}
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-t="over">Overview</button>
+      <button role="tab" aria-selected="false" data-t="players">Players & injuries</button>
+      <button role="tab" aria-selected="false" data-t="recent">Recent & trends</button>
+    </div>
+    <div class="panel on" id="tab-over">${overview(A,H)}</div>
+    <div class="panel" id="tab-players">${players(A,H)}</div>
+    <div class="panel" id="tab-recent">${recent(g,A,H)}</div>
+    <div class="mypick">
+      <h3 style="font-size:20px">My pick</h3>
+      <div class="bar" style="margin-top:8px">
+        <button data-side="away" aria-pressed="false">${esc(A.abbr)} ${esc(lineFor(g,false))}</button>
+        <button data-side="home" aria-pressed="false">${esc(H.abbr)} ${esc(lineFor(g,true))}</button>
+      </div>
+      <textarea id="pnote" placeholder="Why I like it…"></textarea>
+      <div class="meta">Saved on this device.</div>
+    </div>`;
+  const p=store.get('nflp:picks',{})[g.id]||{};
+  document.querySelectorAll('[data-side]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.side===p.side)));
+  $('pnote').value=p.note||'';
+  if(scroll&&innerWidth<820)$('preview').scrollIntoView({behavior:'smooth'});
+}
+function lineFor(g,home){if(g.spreadLine==null)return'';const v=home?-g.spreadLine:g.spreadLine;return v===0?'PK':(v>0?'+':'')+v}
+
+function cmpRow(l,a,h,isRank){let ca='',ch='';if(isRank){const x=rk(a?.r),y=rk(h?.r);if(x&&y&&x!==y)x<y?ca='better':ch='better'}
+  const cell=o=>typeof o==='object'&&o?(o.v?esc(o.v)+(o.r?` <span class="rk">(${esc(o.r)})</span>`:''):'—'):esc(o||'—');
+  return `<tr><td class="${ca}">${cell(a)}</td><td class="lab">${esc(l)}</td><td class="${ch}">${cell(h)}</td></tr>`}
+function overview(A,H){
+  const a=A.records,h=H.records,ar=A.ranks,hr=H.ranks;
+  const R=[['Overall','record'],['Home','home'],['Away','away'],['Division','division'],['Conference','conference'],['Last 5','last5']];
+  const S=[['ATS overall','ats'],['ATS home','atsHome'],['ATS away','atsAway'],['ATS as favorite','atsFav'],['ATS as underdog','atsDog'],['ATS in division','atsDiv'],['ATS last 5','atsLast5'],['Over/Under (O-U-P)','ou']];
+  const O=[['Points / game','ppg'],['Total yards / game','ypg'],['Passing yards / game','passYpg'],['Rushing yards / game','rushYpg'],['3rd down %','third'],['Red zone TD %','redZone'],['Giveaways','giveaways']];
+  const D=[['Points allowed / game','ppg'],['Yards allowed / game','ypg'],['Pass yards allowed / game','passYpg'],['Rush yards allowed / game','rushYpg'],['Sacks','sacks'],['Takeaways','takeaways'],['Opp. 3rd down %','third']];
+  const sec=t=>`<tr class="sec"><td colspan="3">${t}</td></tr>`;
+  return `<p class="meta">League rank out of 32 in parentheses. Green = better.</p>
+  <table class="cmp"><thead><tr><th>${esc(A.abbr)}</th><th></th><th style="text-align:right">${esc(H.abbr)}</th></tr></thead><tbody>
+  ${sec('Records')}${R.map(([l,k])=>cmpRow(l,a[k],h[k])).join('')}
+  ${sec('Against the spread')}${S.map(([l,k])=>cmpRow(l,a[k],h[k])).join('')}
+  ${sec('Offense')}${O.map(([l,k])=>cmpRow(l,ar.off[k],hr.off[k],1)).join('')}
+  ${sec('Defense')}${D.map(([l,k])=>cmpRow(l,ar.def[k],hr.def[k],1)).join('')}
+  ${sec('Turnovers')}${cmpRow('Turnover differential',ar.tot.toDiff,hr.tot.toDiff,1)}
+  </tbody></table>`;
+}
+function players(A,H){
+  return `<div class="two">${[A,H].map(t=>`<div>
+    <h3>${esc(t.name)}</h3>
+    <div class="scroll"><table><thead><tr><th>Player</th><th>Season</th></tr></thead><tbody>${
+      t.players.map(p=>`<tr><td><b>${esc(p.name)}</b><br><span class="meta">${esc(p.pos)} · ${p.g} g</span></td><td>${esc(p.season)}${p.recent?`<br><span class="meta">${esc(p.recent)}</span>`:''}</td></tr>`).join('')||'<tr><td colspan="2" class="meta">No player stats yet.</td></tr>'
+    }</tbody></table></div>
+    <h3 class="s">Injury report</h3>
+    <table><tbody>${
+      t.injuries.map(j=>`<tr><td><b>${esc(j.name)}</b> <span class="meta">${esc(j.pos)}</span><br><span class="meta">${esc([j.injury,j.practice&&'Practice: '+j.practice].filter(Boolean).join(' · '))}</span></td><td style="text-align:right"><span class="st ${esc(j.status.split(' ')[0])}">${esc(j.status)}</span></td></tr>`).join('')||'<tr><td class="meta">No injuries reported yet this week.</td></tr>'
+    }</tbody></table></div>`).join('')}</div>
+    <p class="meta">Injury reports fill in through the week (Wednesday–Friday practice reports, game status Friday).</p>`;
+}
+function recent(g,A,H){
+  const cls=v=>/^W/.test(v)?'W':/^L/.test(v)?'L':'';
+  return `<div class="two">${[A,H].map(t=>`<div>
+    <h3>${esc(t.name)}</h3>
+    <div class="scroll"><table><thead><tr><th>Wk</th><th>Opp</th><th>Result</th><th>Line</th><th>ATS</th><th>O/U</th></tr></thead><tbody>${
+      t.recent.map(r=>`<tr><td>${esc(r.week)}</td><td>${esc(r.opp)}</td><td class="${cls(r.result)}">${esc(r.result)}</td><td>${esc(r.line)}</td><td class="${cls(r.ats)}">${esc(r.ats)}</td><td>${esc(r.ou)}</td></tr>`).join('')||'<tr><td colspan="6" class="meta">No games yet.</td></tr>'
+    }</tbody></table></div>
+    <ul class="notes">${t.trends.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>
+    <h3 class="s">Head to head (last 5)</h3>
+    <div class="scroll"><table><thead><tr><th>When</th><th>Score</th><th>Winner</th><th>Covered</th></tr></thead><tbody>${
+      g.h2h.map(h=>`<tr><td>${esc(h.date)}</td><td>${esc(h.score)}</td><td>${esc(h.winner)}</td><td>${esc(h.ats)}</td></tr>`).join('')||'<tr><td colspan="4" class="meta">No recent meetings.</td></tr>'
+    }</tbody></table></div>
+    ${g.lines&&g.lines.length?`<h3 class="s">Line history</h3><table><thead><tr><th>Date</th><th>Spread</th><th>Total</th></tr></thead><tbody>${
+      g.lines.map(l=>`<tr><td>${esc(l.d)}</td><td>${l.s==null?'—':l.s===0?'PK':esc((l.s>0?g.home+' -'+l.s:g.away+' -'+(-l.s)))}</td><td>${esc(l.o??'—')}</td></tr>`).join('')}</tbody></table>`:''}`;
+}
+
+$('preview').addEventListener('click',e=>{
+  const t=e.target.closest('[data-t]');
+  if(t){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b===t)));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='tab-'+t.dataset.t));return}
+  const s=e.target.closest('[data-side]');
+  if(s&&current){const picks=store.get('nflp:picks',{});const p=picks[current.g.id]||{};p.side=p.side===s.dataset.side?'':s.dataset.side;picks[current.g.id]=p;store.set('nflp:picks',picks);
+    document.querySelectorAll('[data-side]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.side===p.side)));renderGames();updateMyRecord()}
+});
+$('preview').addEventListener('input',e=>{if(e.target.id!=='pnote'||!current)return;const picks=store.get('nflp:picks',{});const p=picks[current.g.id]||{};p.note=e.target.value;picks[current.g.id]=p;store.set('nflp:picks',picks)});
+
+async function updateMyRecord(){
+  const picks=store.get('nflp:picks',{}),ids=Object.keys(picks).filter(k=>picks[k].side);
+  if(!ids.length){$('myrec').hidden=true;return}
+  let w=0,l=0,p=0;
+  const need=[...new Set(ids.map(id=>{const m=id.match(/^(\d{4})_(\d+)_/);return m?`${+m[1]}-${+m[2]}`:null}).filter(Boolean))];
+  for(const k of need){const [s,wk]=k.split('-');try{weekCache[k]=weekCache[k]||await getJSON(`data/${s}/week-${wk}.json`)}catch{continue}
+    for(const g of weekCache[k].games){const pk=picks[g.id];if(!pk||!pk.side||!g.final||!g.final.cover)continue;const t=pk.side==='away'?g.away:g.home;g.final.cover==='Push'?p++:g.final.cover===t?w++:l++}}
+  if(w+l+p){$('myrec').hidden=false;$('myrec').textContent=`My picks ATS: ${w}-${l}${p?'-'+p:''}`}else $('myrec').hidden=true;
+}
+boot();
+}
+</script>
+</body>
+</html>
