@@ -1,4 +1,4 @@
-# NFL picks preview
+# Pick Posse
 
 Weekly NFL matchup previews for making picks against the spread.
 
