@@ -829,6 +829,8 @@ def main():
     conf = dict(zip(teams.team_abbr, teams.team_conf))
     names = dict(zip(teams.team_abbr, teams.team_name))
     colors = dict(zip(teams.team_abbr, teams.team_color))
+    colors2 = dict(zip(teams.team_abbr, teams.team_color2))
+    nicks = dict(zip(teams.team_abbr, teams.team_nick))
     pbp = data["pbp"]
     wx_actual = {}
     if not pbp.empty and "weather" in pbp:
@@ -875,7 +877,7 @@ def main():
                 sl = info["spreadLine"]
                 fav = None if sl is None or sl == 0 else ((sl > 0) == is_home)
                 sides.append({
-                    "abbr": team, "name": names.get(team, team), "color": colors.get(team, "#444"),
+                    "abbr": team, "name": names.get(team, team), "color": colors.get(team, "#444"), "color2": colors2.get(team, "#999"), "nick": nicks.get(team, team),
                     "records": rec, "ranks": team_rankings(lt, team),
                     "players": player_block(pw, team, basis_season, basis_week, season) if not pw.empty else [],
                     "injuries": injury_block(data["inj"], team, season, wk),
