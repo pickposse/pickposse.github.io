@@ -75,6 +75,10 @@ h3.s{font-size:20px;margin:20px 0 6px}
 .wx{margin-top:10px;padding:10px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:15px}
 details.all{margin:6px 0 14px}details.all summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--good)}
 details.all td{white-space:nowrap}details.all td.meta{white-space:normal;min-width:170px}
+details.wxh{margin-top:10px;padding:10px 14px;border-radius:10px;border:1px solid var(--line)}
+details.wxh summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-family:Oswald,sans-serif;font-size:18px}
+details.wxh h4{margin:14px 0 4px;font-size:15px}
+.wxr{padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}.wxr.base{color:var(--mut);border-bottom:0}
 footer{padding:20px 0 30px;border-top:1px solid var(--line)}
 footer a{color:inherit}
 </style>
@@ -178,7 +182,7 @@ function openGame(i,scroll){
       <div class="team r" style="--c:${esc(H.color)}">${esc(H.name)}<small>${esc(H.records.record)} · Home ${esc(H.records.home)} · ATS ${esc(H.records.ats)}</small></div>
     </div>
     <div class="info">${info.map(x=>`<span>${esc(x)}</span>`).join('')}</div>
-    ${wxLine(g)}
+    ${wxLine(g)}${wxHist(g)}
     ${g.final?`<div class="final">Final: ${esc(g.final.score)}${g.final.cover?` · ${g.final.cover==='Push'?'Push against the spread':esc(g.final.cover)+' covered'}`:''}${g.final.ou?` · ${esc(g.final.ou)}`:''}</div>`:''}
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-t="over">Overview</button>
@@ -205,6 +209,20 @@ function openGame(i,scroll){
 function wxLine(g){const w=g.weather;if(!w)return g.final?'':'<div class="wx meta">Weather: forecast shows up within 7 days of kickoff.</div>';
   const lab=w.kind==='forecast'?`Forecast at kickoff${w.asOf?' (as of '+new Date(w.asOf+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})+')':''}`:w.kind==='actual'?'Game-day weather':'Weather';
   return `<div class="wx"><b>${esc(lab)}:</b> ${esc(w.text)}${w.note?` <span class="meta">· ${esc(w.note)}</span>`:''}</div>`}
+function wxHist(g){const x=g.wxHistory;if(!x||!x.league.length)return'';
+  const top=x.league.reduce((a,b)=>b.n>a.n?b:a);
+  const L=r=>`<div class="wxr"><b>${esc(r.label)}</b> <span class="meta">${r.n} games${r.n<30?', small sample':''}</span><br>
+    Under <b>${esc(r.underPct)}</b> <span class="meta">(${esc(r.ou)})</span> · ${esc(r.pts)} pts avg <span class="meta">(${esc(r.vsTotal)} vs total)</span> · favorites cover ${esc(r.favPct)}</div>`;
+  const b=x.baseline;
+  return `<details class="wxh"><summary><span>Weather history <span class="meta">· unders ${esc(top.underPct)} with ${esc(top.label.toLowerCase())}</span></span></summary>
+  <p class="meta">Outdoor games since ${esc(x.since)}, compared with the closing line.</p>
+  ${x.league.map(L).join('')}
+  <div class="wxr base">${L({...b,label:'For comparison, nice weather'}).replace(/^<div class="wxr">|<\/div>$/g,'')}</div>
+  <h4>Each team in these conditions <span class="meta">(last 6 seasons)</span></h4>
+  ${x.teams.map(t=>`<div class="wxr"><b>${esc(t.abbr)}</b> <span class="meta">${t.n} games</span><br>${t.n?`${esc(t.record)} · ATS ${esc(t.ats)} · O/U ${esc(t.ou)} · ${esc(t.pf)} pts for, ${esc(t.pa)} against`:'No games in these conditions'}</div>`).join('')}
+  ${x.qbs.length?`<h4>Quarterbacks <span class="meta">(last 6 seasons)</span></h4>
+  ${x.qbs.map(q=>{const c=s=>s?`${s.rating??'—'} rating, ${esc(s.ypa)} YPA <span class="meta">(${esc(s.line)}, ${s.g} g)</span>`:'<span class="meta">no games</span>';return `<div class="wxr"><b>${esc(q.name)}</b> <span class="meta">${esc(q.team)}</span><br>These conditions: ${c(q.bad)}<br>Other outdoor games: ${c(q.other)}</div>`}).join('')}`:''}
+  </details>`}
 function lineFor(g,home){if(g.spreadLine==null)return'';const v=home?-g.spreadLine:g.spreadLine;return v===0?'PK':(v>0?'+':'')+v}
 
 function cmpRow(l,a,h,isRank){let ca='',ch='';if(isRank){const x=rk(a?.r),y=rk(h?.r);if(x&&y&&x!==y)x<y?ca='better':ch='better'}

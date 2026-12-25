@@ -29,7 +29,7 @@ jobs:
         run: |
           git config user.name "nfl-data-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add docs/data
+          git add docs/data cache
           if git diff --cached --quiet; then
             echo "No changes"
           else

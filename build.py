@@ -134,7 +134,7 @@ def load():
         data["player_week"].append(read_csv(fetch("stats_player", f"stats_player_week_{s}.csv", required=False)))
         data["inj"].append(read_csv(fetch("injuries", f"injuries_{s}.csv", required=False)))
         pbp_cols = ["game_id", "season", "week", "posteam", "defteam", "third_down_converted",
-                    "third_down_failed", "yardline_100", "fixed_drive", "fixed_drive_result", "weather"]
+                    "third_down_failed", "yardline_100", "fixed_drive", "fixed_drive_result", "weather", "temp", "wind"]
         p = fetch("pbp", f"play_by_play_{s}.csv.gz", required=False)
         data["pbp"].append(read_csv(p, usecols=lambda c: c in pbp_cols) if p else pd.DataFrame())
     for k in ("team_week", "player_week", "inj", "pbp"):
@@ -473,6 +473,8 @@ def game_info(r, wx_actual, forecasts):
         "homeRest": int(r.home_rest) if num(r.home_rest) is not None else None,
         "awayQB": r.away_qb_name if isinstance(r.away_qb_name, str) else "",
         "homeQB": r.home_qb_name if isinstance(r.home_qb_name, str) else "",
+        "awayQBId": r.away_qb_id if isinstance(r.away_qb_id, str) else "",
+        "homeQBId": r.home_qb_id if isinstance(r.home_qb_id, str) else "",
         "final": None,
     }
     roof = info["roof"]
@@ -483,6 +485,7 @@ def game_info(r, wx_actual, forecasts):
     elif r.game_id in forecasts:
         f = forecasts[r.game_id]
         info["weather"] = {"kind": "forecast", "text": f["text"], "asOf": f["asOf"],
+                           "temp": f.get("temp"), "wind": f.get("wind"), "pop": f.get("pop"), "snow": f.get("snow"),
                            "note": "Retractable roof, may be closed" if roof == "open" or r.stadium_id in RETRACTABLE else ""}
     else:
         info["weather"] = None
@@ -606,9 +609,197 @@ def fetch_forecasts(games, season):
             if snow >= 0.5:
                 parts.append(f"~{snow:.1f} in. snow")
             cache[r.game_id] = {"text": ", ".join(p for p in parts if p), "asOf": today.isoformat(),
-                                "windy": max(winds) >= 15, "wet": max(pops) >= 50}
+                                "temp": round(temp) if temp is not None else None, "wind": round(max(winds)),
+                                "pop": round(max(pops)), "snow": bool(snowy) if max(pops) >= 20 else False}
     json.dump(cache, open(path, "w"), separators=(",", ":"))
     return cache
+
+
+# ---------------------------------------------------------------- weather history
+import re as _re
+
+def parse_weather(text, temp=None, wind=None):
+    """Return (temp, wind, precip) from a game-day weather string plus any numeric columns."""
+    t = num(temp)
+    w = num(wind)
+    p = ""
+    if isinstance(text, str):
+        if t is None:
+            m = _re.search(r"Temp:\s*(-?\d+)", text)
+            t = float(m.group(1)) if m else None
+        if w is None:
+            m = _re.search(r"Wind:\s*[A-Za-z]*\s*(\d+)", text)
+            w = float(m.group(1)) if m else (0.0 if _re.search(r"Wind:\s*calm", text, _re.I) else None)
+        cond = _re.sub(r"(\d+\s*%\s*)?chance of [a-z ]+", "", text.split("Temp:")[0].lower())
+        cond = _re.sub(r"\bno (rain|snow)\b", "", cond)
+        if _re.search(r"snow|flurr|sleet|wintry", cond):
+            p = "snow"
+        elif _re.search(r"rain|shower|drizzle|storm|thunder", cond):
+            p = "rain"
+    return t, w, p
+
+
+BUCKETS = [
+    ("wind20", "20+ mph wind", lambda t, w, p: w is not None and w >= 20),
+    ("wind15", "15–19 mph wind", lambda t, w, p: w is not None and 15 <= w < 20),
+    ("freezing", "32°F or colder", lambda t, w, p: t is not None and t <= 32),
+    ("cold", "33–40°F", lambda t, w, p: t is not None and 32 < t <= 40),
+    ("snow", "Snow", lambda t, w, p: p == "snow"),
+    ("rain", "Rain", lambda t, w, p: p == "rain"),
+]
+NICE = lambda t, w, p: t is not None and t > 50 and w is not None and w < 10 and not p
+
+
+def wx_games_table(data, games, season):
+    """All outdoor games since 2010 with parsed weather and betting results."""
+    frames = []
+    path = os.path.join(os.environ.get("CACHE_DIR", "cache"), "wx_games.csv")
+    if os.path.exists(path):
+        frames.append(pd.read_csv(path))
+    pbp = data["pbp"]
+    if not pbp.empty and "weather" in pbp:
+        frames.append(pbp[["game_id", "weather"] + [c for c in ("temp", "wind") if c in pbp]].drop_duplicates("game_id"))
+    if not frames:
+        return pd.DataFrame()
+    wx = pd.concat(frames, ignore_index=True).drop_duplicates("game_id", keep="last")
+    g = games[games.result.notna() & (games.season >= 2010) & ~games.roof.isin(["dome", "closed"])]
+    g = g.merge(wx, on="game_id", how="left", suffixes=("", "_pbp"))
+    rows = []
+    for r in g.itertuples(index=False):
+        t, w, p = parse_weather(getattr(r, "weather", None), r.temp if num(r.temp) is not None else getattr(r, "temp_pbp", None),
+                                r.wind if num(r.wind) is not None else getattr(r, "wind_pbp", None))
+        sl, tl = num(r.spread_line), num(r.total_line)
+        margin = r.home_score - r.away_score
+        tot = r.home_score + r.away_score
+        fav_ats = None
+        if sl is not None and sl != 0:
+            c = margin - sl if sl > 0 else -(margin - sl)  # favorite's cover margin
+            fav_ats = "W" if c > 0 else "L" if c < 0 else "P"
+        ou = None if tl is None else ("O" if tot > tl else "U" if tot < tl else "P")
+        rows.append({"game_id": r.game_id, "season": r.season, "gameday": r.gameday, "home": r.home_team,
+                     "away": r.away_team, "hs": r.home_score, "ascore": r.away_score, "sl": sl, "tl": tl,
+                     "tot": tot, "vs_total": (tot - tl) if tl is not None else None, "fav_ats": fav_ats, "ou": ou,
+                     "temp": t, "wind": w, "precip": p,
+                     "home_qb": getattr(r, "home_qb_id", None), "away_qb": getattr(r, "away_qb_id", None)})
+    t = pd.DataFrame(rows)
+    for key, _, test in BUCKETS:
+        t[key] = [test(a, b, c) for a, b, c in zip(t.temp, t.wind, t.precip)]
+    t["nice"] = [NICE(a, b, c) for a, b, c in zip(t.temp, t.wind, t.precip)]
+    return t
+
+
+def qb_games_table(data):
+    frames = []
+    path = os.path.join(os.environ.get("CACHE_DIR", "cache"), "qb_games.csv")
+    if os.path.exists(path):
+        frames.append(pd.read_csv(path))
+    pw = data["player_week"]
+    if not pw.empty:
+        q = pw[(pw["position"] == "QB") & (pw["attempts"].fillna(0) > 0)]
+        frames.append(q[["player_id", "player_display_name", "game_id", "season", "completions", "attempts",
+                         "passing_yards", "passing_tds", "passing_interceptions"]])
+    return pd.concat(frames, ignore_index=True).drop_duplicates(["player_id", "game_id"]) if frames else pd.DataFrame()
+
+
+def match_buckets(weather, final_wx):
+    """Which history buckets fit this game's forecast or game-day weather."""
+    if not weather or weather.get("kind") == "indoors":
+        return []
+    if weather["kind"] == "forecast":
+        t, w = weather.get("temp"), weather.get("wind")
+        pop = weather.get("pop") or 0
+        p = ("snow" if weather.get("snow") else "rain") if pop >= 50 else ""
+    else:
+        t, w, p = final_wx
+    return [k for k, _, test in BUCKETS if test(t, w, p)]
+
+
+def pct(a, b):
+    return f"{round(100 * a / b)}%" if b else ""
+
+
+def league_line(df):
+    n = len(df)
+    ou = df[df.ou.notna()]
+    o, u, p = (ou.ou == "O").sum(), (ou.ou == "U").sum(), (ou.ou == "P").sum()
+    fa = df[df.fav_ats.notna()]
+    fw, fl, fp = (fa.fav_ats == "W").sum(), (fa.fav_ats == "L").sum(), (fa.fav_ats == "P").sum()
+    vt = df.vs_total.dropna()
+    return {"n": int(n), "pts": f"{df.tot.mean():.1f}" if n else "",
+            "vsTotal": f"{vt.mean():+.1f}" if len(vt) else "",
+            "ou": rec_str(o, u, p), "underPct": pct(u, o + u),
+            "favAts": rec_str(fw, fl, fp), "favPct": pct(fw, fw + fl)}
+
+
+def weather_history(wxt, qbt, info, season, names):
+    if wxt is None or wxt.empty:
+        return None
+    w = info.get("weather")
+    final_wx = (None, None, "")
+    if w and w.get("kind") == "actual":
+        row = wxt[wxt.game_id == info["id"]]
+        if len(row):
+            final_wx = (num(row.temp.iloc[0]), num(row.wind.iloc[0]), row.precip.iloc[0] or "")
+    keys = match_buckets(w, final_wx)
+    if not keys:
+        return None
+    past = wxt[wxt.gameday < info["gameday"]]
+    labels = dict((k, l) for k, l, _ in BUCKETS)
+    out = {"since": int(past.season.min()) if len(past) else None, "baseline": league_line(past[past.nice]),
+           "league": [], "teams": [], "qbs": []}
+    for k in keys:
+        out["league"].append({"label": labels[k], **league_line(past[past[k]])})
+
+    recent = past[past.season >= season - 5]
+    cond = recent[recent[keys].any(axis=1)]
+    for team in (info["away"], info["home"]):
+        tg = cond[(cond.home == team) | (cond.away == team)]
+        w_ = l_ = t_ = aw = al = ap = o = u = p = 0
+        rows = []
+        for r in tg.itertuples(index=False):
+            home = r.home == team
+            pf, pa = (r.hs, r.ascore) if home else (r.ascore, r.hs)
+            rows.append((home, pf, pa, r.sl, r.ou))
+        for home, pf, pa, sl, ou in rows:
+            w_ += pf > pa
+            l_ += pf < pa
+            t_ += pf == pa
+            if sl is not None and not (isinstance(sl, float) and math.isnan(sl)):
+                line = -sl if home else sl
+                c = pf - pa + line
+                aw += c > 0
+                al += c < 0
+                ap += c == 0
+            if isinstance(ou, str):
+                o += ou == "O"
+                u += ou == "U"
+                p += ou == "P"
+        out["teams"].append({"abbr": team, "name": names.get(team, team), "n": len(rows),
+                             "record": rec_str(w_, l_, t_), "ats": rec_str(aw, al, ap), "ou": rec_str(o, u, p),
+                             "pf": f"{sum(x[1] for x in rows) / len(rows):.1f}" if rows else "",
+                             "pa": f"{sum(x[2] for x in rows) / len(rows):.1f}" if rows else ""})
+
+    if qbt is not None and not qbt.empty:
+        bad_ids = set(cond.game_id)
+        other_ids = set(recent.game_id) - bad_ids
+        for side in ("away", "home"):
+            qb_name = info.get(f"{side}QB") or ""
+            qid = info.get(f"{side}QBId")
+            if not qid:
+                continue
+            q = qbt[qbt.player_id == qid]
+            def line(df):
+                if df.empty:
+                    return None
+                c, a, y, td, it = (df[x].sum() for x in ("completions", "attempts", "passing_yards", "passing_tds", "passing_interceptions"))
+                return {"g": int(len(df)), "rating": passer_rating(c, a, y, td, it),
+                        "ypa": f"{y / a:.1f}" if a else "", "line": f"{int(td)} TD, {int(it)} INT"}
+            bad = line(q[q.game_id.isin(bad_ids)])
+            good = line(q[q.game_id.isin(other_ids)])
+            if bad or good:
+                out["qbs"].append({"name": qb_name, "team": info[side], "bad": bad, "other": good})
+    out["labels"] = [labels[k] for k in keys]
+    return out
 
 # ---------------------------------------------------------------- line history
 def update_lines(games, season):
@@ -645,6 +836,14 @@ def main():
         wx_actual = {gid: short_weather(x) for gid, x in zip(w.game_id, w.weather)}
     tg_all = team_games(games, conf, wx_actual)
     forecasts = fetch_forecasts(games, season)
+    wxt = qbt = None
+    try:
+        import weather_history as wh
+        wh.ensure(season)
+        wxt = wx_games_table(data, games, season)
+        qbt = qb_games_table(data)
+    except Exception as e:  # weather history is a bonus; never let it break the site
+        print(f"  weather history skipped: {e}")
     pw = data["player_week"]
     os.makedirs(os.path.join(OUT, str(season)), exist_ok=True)
     lines = update_lines(games, season)
@@ -687,6 +886,11 @@ def main():
             info["teams"] = sides
             info["h2h"] = h2h(games, r.away_team, r.home_team, r.gameday)
             info["lines"] = lines.get(r.game_id, [])
+            try:
+                info["wxHistory"] = weather_history(wxt, qbt, info, season, names)
+            except Exception as e:
+                print(f"  weather history for {r.game_id} failed: {e}")
+                info["wxHistory"] = None
             out_games.append(info)
         doc = {"season": season, "week": wk, "label": week_label(wk), "basis": basis,
                "updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "games": out_games}
