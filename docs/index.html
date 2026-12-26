@@ -110,6 +110,10 @@ details.wxh h4{margin:14px 0 4px;font-size:15px}
 .cmph th{padding:10px 0 12px;border-bottom:5px solid var(--ca);color:var(--ink);font-size:16px}
 .cmph th:nth-child(2){border-image:linear-gradient(90deg,var(--ca) 50%,var(--ch) 50%) 1}.cmph th:last-child{border-bottom-color:var(--ch)}
 .cmph th:last-child{text-align:right}.tm.r{justify-content:flex-end}
+h4.dg{margin:14px 0 4px;font-family:Oswald,sans-serif;font-size:17px;color:var(--good)}
+table.dc td{font-size:14px;padding:7px 6px}table.dc td.pos{font-weight:700;width:52px;color:var(--mut)}
+table.dc .st{font-size:11px;padding:2px 7px;margin-left:4px}
+.next{color:var(--good);font-weight:600}
 footer{padding:20px 0 30px;border-top:1px solid var(--line)}
 footer a{color:inherit}
 </style>
@@ -287,7 +291,18 @@ let PT=0,PV='players';
 function players(A,H){
   const T=[A,H],t=T[PT]||A;
   const out=t.injuries.filter(j=>/^(Out|Doubtful|Questionable)/.test(j.status)).length;
-  const body=PV==='players'
+  const stc=x=>x?` <span class="st ${esc(x.split(' ')[0])}">${esc(x)}</span>`:'';
+  const gone=x=>/^(Out|Doubtful|IR)/.test(x||'');
+  const dep=t.depth;
+  const asof=dep?`<p class="meta">ESPN depth chart as of ${esc(new Date(dep.asOf+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}))}, with this week's injury report. Inactives are announced about 90 minutes before kickoff.</p>`:'';
+  const starters=()=>!dep?'<p class="meta">No depth chart available.</p>':asof+dep.groups.map(g=>`<h4 class="dg">${esc(g.name)}${g.formation?` <span class="meta">${esc(g.formation)}</span>`:''}</h4>
+    <table class="dc"><tbody>${g.rows.filter(r=>g.name!=='Special teams'||['PK','P'].includes(r.pos)).map(r=>{const [n,st]=r.p[0]||['',''];
+      if(gone(st)){const nx=r.p.find(p=>!gone(p[1]));return `<tr><td class="pos">${esc(r.pos)}</td><td><s>${esc(n)}</s>${stc(st)}${nx?`<br><span class="next">→ ${esc(nx[0])}</span>${stc(nx[1])}`:''}</td></tr>`}
+      return `<tr><td class="pos">${esc(r.pos)}</td><td>${esc(n)}${stc(st)}</td></tr>`}).join('')}</tbody></table>`).join('');
+  const depth=()=>!dep?'<p class="meta">No depth chart available.</p>':asof+dep.groups.map(g=>`<h4 class="dg">${esc(g.name)}</h4>
+    <div class="scroll"><table class="dc"><thead><tr><th>Pos</th><th>1st</th><th>2nd</th><th>3rd</th></tr></thead><tbody>${g.rows.map(r=>`<tr><td class="pos">${esc(r.pos)}</td>${[0,1,2].map(i=>{const p=r.p[i];return `<td>${p?esc(p[0])+stc(p[1]):''}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`).join('');
+  const flagged=dep?dep.groups.reduce((a,g)=>a+g.rows.filter(r=>r.p[0]&&gone(r.p[0][1])&&(g.name!=='Special teams'||['PK','P'].includes(r.pos))).length,0):0;
+  const body=PV==='starters'?starters():PV==='depth'?depth():PV==='players'
     ?`<div class="scroll"><table><thead><tr><th>Player</th><th>Season</th></tr></thead><tbody>${
       t.players.map(p=>`<tr><td><b>${esc(p.name)}</b><br><span class="meta">${esc(p.pos)} · ${p.g} g</span></td><td>${esc(p.season)}${p.recent?`<br><span class="meta">${esc(p.recent)}</span>`:''}</td></tr>`).join('')||'<tr><td colspan="2" class="meta">No player stats yet.</td></tr>'
       }</tbody></table></div>`
@@ -298,6 +313,8 @@ function players(A,H){
   return `<div class="seg teams">${T.map((x,i)=>`<button data-pt="${i}" aria-pressed="${i===PT}" style="--tc:${col(x.color)}">${badge(x)} ${esc(x.nick||x.name)}</button>`).join('')}</div>
   <div class="seg sub">
     <button data-pv="players" aria-pressed="${PV==='players'}">Key players</button>
+    <button data-pv="starters" aria-pressed="${PV==='starters'}">Starters${flagged?` <span class="cnt">${flagged}</span>`:''}</button>
+    <button data-pv="depth" aria-pressed="${PV==='depth'}">Depth chart</button>
     <button data-pv="inj" aria-pressed="${PV==='inj'}">Injuries${out?` <span class="cnt">${out}</span>`:''}</button>
   </div>
   ${body}`;

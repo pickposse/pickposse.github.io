@@ -141,7 +141,13 @@ def load():
     past = past_to_build(season)
     need = sorted({season - 1, season} | {x for p in past for x in (p - 1, p)})
     data = {"games": games, "teams": teams, "season": season, "past": past,
-            "team_week": [], "player_week": [], "inj": [], "pbp": []}
+            "team_week": [], "player_week": [], "inj": [], "pbp": [], "depth": []}
+    for s in sorted({season} | set(past)):
+        p = fetch("depth_charts", f"depth_charts_{s}.csv", required=False)
+        if p:
+            d = read_csv(p, usecols=["dt", "team", "player_name", "gsis_id", "pos_grp", "pos_abb", "pos_slot", "pos_rank"])
+            d["day"] = d["dt"].astype(str).str[:10]
+            data["depth"].append(d[d["pos_rank"] <= 12])
     for s in need:
         data["team_week"].append(read_csv(fetch("stats_team", f"stats_team_week_{s}.csv", required=False)))
         data["player_week"].append(read_csv(fetch("stats_player", f"stats_player_week_{s}.csv", required=False)))
@@ -150,7 +156,7 @@ def load():
                     "third_down_failed", "yardline_100", "fixed_drive", "fixed_drive_result", "weather", "temp", "wind"]
         p = fetch("pbp", f"play_by_play_{s}.csv.gz", required=False)
         data["pbp"].append(read_csv(p, usecols=lambda c: c in pbp_cols) if p else pd.DataFrame())
-    for k in ("team_week", "player_week", "inj", "pbp"):
+    for k in ("team_week", "player_week", "inj", "pbp", "depth"):
         frames = [f for f in data[k] if not f.empty]
         data[k] = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
     return data
@@ -814,6 +820,60 @@ def weather_history(wxt, qbt, info, season, names):
     out["labels"] = [labels[k] for k in keys]
     return out
 
+
+# ---------------------------------------------------------------- depth charts
+class DepthCharts:
+    """Daily ESPN depth-chart snapshots (via nflverse), looked up as of a game day."""
+    def __init__(self, df):
+        self.snaps = {}
+        self.days = {}
+        if df is None or df.empty:
+            return
+        for (team, day), g in df.groupby(["team", "day"]):
+            self.snaps[(team, day)] = g[g["dt"] == g["dt"].max()]
+        for team, day in self.snaps:
+            self.days.setdefault(team, []).append(day)
+        for t in self.days:
+            self.days[t].sort()
+
+    def as_of(self, team, gameday):
+        days = [d for d in self.days.get(team, []) if d <= gameday]
+        return (days[-1], self.snaps[(team, days[-1])]) if days else (None, None)
+
+
+def depth_block(dc, team, gameday, inj, season, week):
+    day, snap = dc.as_of(team, gameday)
+    if snap is None:
+        return None
+    status = {}
+    if not inj.empty:
+        i = inj[(inj["team"] == team) & (inj["season"] == season) & (inj["week"] == week)]
+        for r in i.itertuples():
+            if isinstance(r.report_status, str) and r.report_status:
+                status[r.gsis_id] = r.report_status
+                status[r.full_name] = r.report_status
+    groups = []
+    for name, test in (("Offense", lambda g: g != "Special Teams" and not g.endswith(" D")),
+                       ("Defense", lambda g: g.endswith(" D")),
+                       ("Special teams", lambda g: g == "Special Teams")):
+        part = snap[snap["pos_grp"].map(test)]
+        if part.empty:
+            continue
+        rows = []
+        for slot, g in part.groupby("pos_slot"):
+            g = g.sort_values("pos_rank").head(3)
+            pos = g["pos_abb"].iloc[0]
+            if name == "Special teams" and pos not in ("PK", "P", "KR", "PR", "LS"):
+                continue
+            rows.append({"pos": pos, "p": [[r.player_name, status.get(r.gsis_id) or status.get(r.player_name) or ""]
+                                           for r in g.itertuples()]})
+        if name == "Offense":
+            order = {p: i for i, p in enumerate(["QB", "RB", "WR", "TE", "LT", "LG", "C", "RG", "RT"])}
+            rows.sort(key=lambda r: order.get(r["pos"], 99))
+        groups.append({"name": name, "formation": part["pos_grp"].iloc[0] if name != "Special teams" else "",
+                       "rows": rows})
+    return {"asOf": day, "groups": groups}
+
 # ---------------------------------------------------------------- line history
 def update_lines(games, season):
     path = os.path.join(OUT, f"lines_{season}.json")
@@ -875,6 +935,7 @@ def build_season(ctx, season, is_current):
                     "records": rec, "ranks": team_rankings(lt, team),
                     "players": player_block(pw, team, basis_season, basis_week, season) if not pw.empty else [],
                     "injuries": injury_block(data["inj"], team, season, wk),
+                    "depth": depth_block(ctx["dc"], team, str(r.gameday), data["inj"], season, wk),
                     "recent": recent_games(tg[tg.season >= season - 1], season),
                     "all": recent_games(tg[tg.season == season], season, n=25),
                     "trends": trends(names.get(team, team).split()[-1], rec, fav, is_home, info["div"]),
@@ -907,7 +968,7 @@ def main():
            "colors": dict(zip(teams.team_abbr, teams.team_color)),
            "colors2": dict(zip(teams.team_abbr, teams.team_color2)),
            "nicks": dict(zip(teams.team_abbr, teams.team_nick)),
-           "pw": data["player_week"], "wxt": None, "qbt": None}
+           "pw": data["player_week"], "wxt": None, "qbt": None, "dc": DepthCharts(data["depth"])}
     # Game-day weather text: cached past seasons plus the play-by-play files loaded this run.
     wx_actual = {}
     cache_wx = os.path.join(os.environ.get("CACHE_DIR", "cache"), "wx_games.csv")
