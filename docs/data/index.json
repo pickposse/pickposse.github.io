@@ -109,11 +109,145 @@
     "games": 16,
     "done": false
    }
+  ],
+  "2025": [
+   {
+    "week": 1,
+    "label": "Week 1",
+    "games": 16,
+    "done": true
+   },
+   {
+    "week": 2,
+    "label": "Week 2",
+    "games": 16,
+    "done": true
+   },
+   {
+    "week": 3,
+    "label": "Week 3",
+    "games": 16,
+    "done": true
+   },
+   {
+    "week": 4,
+    "label": "Week 4",
+    "games": 16,
+    "done": true
+   },
+   {
+    "week": 5,
+    "label": "Week 5",
+    "games": 14,
+    "done": true
+   },
+   {
+    "week": 6,
+    "label": "Week 6",
+    "games": 15,
+    "done": true
+   },
+   {
+    "week": 7,
+    "label": "Week 7",
+    "games": 15,
+    "done": true
+   },
+   {
+    "week": 8,
+    "label": "Week 8",
+    "games": 13,
+    "done": true
+   },
+   {
+    "week": 9,
+    "label": "Week 9",
+    "games": 14,
+    "done": true
+   },
+   {
+    "week": 10,
+    "label": "Week 10",
+    "games": 14,
+    "done": true
+   },
+   {
+    "week": 11,
+    "label": "Week 11",
+    "games": 15,
+    "done": true
+   },
+   {
+    "week": 12,
+    "label": "Week 12",
+    "games": 14,
+    "done": true
+   },
+   {
+    "week": 13,
+    "label": "Week 13",
+    "games": 16,
+    "done": true
+   },
+   {
+    "week": 14,
+    "label": "Week 14",
+    "games": 14,
+    "done": true
+   },
+   {
+    "week": 15,
+    "label": "Week 15",
+    "games": 16,
+    "done": true
+   },
+   {
+    "week": 16,
+    "label": "Week 16",
+    "games": 16,
+    "done": true
+   },
+   {
+    "week": 17,
+    "label": "Week 17",
+    "games": 16,
+    "done": true
+   },
+   {
+    "week": 18,
+    "label": "Week 18",
+    "games": 16,
+    "done": true
+   },
+   {
+    "week": 19,
+    "label": "Wild Card",
+    "games": 6,
+    "done": true
+   },
+   {
+    "week": 20,
+    "label": "Divisional",
+    "games": 4,
+    "done": true
+   },
+   {
+    "week": 21,
+    "label": "Conference Championships",
+    "games": 2,
+    "done": true
+   },
+   {
+    "week": 22,
+    "label": "Super Bowl",
+    "games": 1,
+    "done": true
+   }
   ]
  },
  "current": {
   "season": 2026,
   "week": 16
  },
- "updated": "2026-12-26T19:58Z"
+ "updated": "2026-12-26T19:59Z"
 }
