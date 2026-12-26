@@ -2,9 +2,8 @@ name: Update NFL data
 
 on:
   schedule:
-    # 6:17 AM and 5:17 PM Eastern (11:17 and 22:17 UTC) every day.
-    # The evening run picks up Friday's final injury designations.
-    - cron: "17 11,22 * * *"
+    # Every 3 hours (:17 past), so scores, injuries and forecasts stay fresh.
+    - cron: "17 */3 * * *"
   workflow_dispatch: {}   # lets you run it by hand from the Actions tab
   push:                   # rebuild whenever the site's code changes
     branches: [main]

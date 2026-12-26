@@ -427,15 +427,17 @@ def injury_block(inj, team, season, week):
 
 
 # ---------------------------------------------------------------- per game
-def recent_games(tg_team, season, n=6):
+def recent_games(tg_team, season, n=6, opp_rank=None):
     rows = tg_team.sort_values(["season", "week"]).tail(n).iloc[::-1]
     out = []
     for r in rows.itertuples():
+        od, oo = opp_rank(r.season, r.opp) if opp_rank else ("", "")
         out.append({
             "week": short_week(r.season, r.week, season),
             "opp": ("vs " if r.home else "@ ") + r.opp,
             "result": f"{r.res} {int(r.pf)}-{int(r.pa)}",
             "line": line_str(r.line), "ats": r.ats or "", "ou": r.ou or "", "wx": r.wx,
+            "oppD": od, "oppO": oo,
         })
     return out
 
@@ -1030,6 +1032,16 @@ def build_season(ctx, season, is_current):
         basis = (f"{season} season through {week_label(wk - 1)}" if basis_season == season
                  else f"Full {season - 1} season (no {season} games played yet)")
         lt = league_table(data, tg_all, basis_season, basis_week)
+        cache = ctx.setdefault("lt_cache", {})
+
+        def opp_rank(game_season, opp, lt=lt):
+            # This season: ranks through last week. Earlier seasons: final regular-season ranks.
+            t = lt if game_season == season else cache.setdefault(
+                game_season, league_table(data, tg_all, game_season, 19))
+            if t is None or opp not in t["t"].index:
+                return "", ""
+            d, o = t["r"].get("def.ppg"), t["r"].get("off.ppg")
+            return (ordinal(d[opp]) if d is not None else "", ordinal(o[opp]) if o is not None else "")
         out_games = []
         for r in wg.itertuples(index=False):
             info = game_info(r, wx_actual, forecasts)
@@ -1048,8 +1060,8 @@ def build_season(ctx, season, is_current):
                     "players": player_block(pw, team, basis_season, basis_week, season) if not pw.empty else [],
                     "injuries": injury_block(data["inj"], team, season, wk),
                     "depth": depth_block(ctx["dc"], team, str(r.gameday), data["inj"], season, wk),
-                    "recent": recent_games(tg[tg.season >= season - 1], season),
-                    "all": recent_games(tg[tg.season == season], season, n=25),
+                    "recent": recent_games(tg[tg.season >= season - 1], season, opp_rank=opp_rank),
+                    "all": recent_games(tg[tg.season == season], season, n=25, opp_rank=opp_rank),
                     "trends": trends(names.get(team, team).split()[-1], rec, fav, is_home, info["div"]),
                 })
             info["teams"] = sides

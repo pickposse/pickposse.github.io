@@ -124,6 +124,10 @@ table.dc .st{font-size:11px;padding:2px 7px;margin-left:4px}
 .pchead h3{font-size:24px;display:flex;align-items:center;gap:8px}
 #pcClose{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-size:18px}
 .pcl{padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+#tab-recent .scroll td,#tab-recent .scroll th{white-space:nowrap;padding:8px 4px;font-size:14px}
+#tab-recent .pill{width:22px;height:22px;font-size:11px}
+.rkc{display:inline-block;min-width:38px;text-align:center;padding:2px 6px;border-radius:12px;font-size:12px;font-weight:600;background:var(--line)}
+.rkc.top{background:#1c8a46;color:#fff}.rkc.bot{background:var(--red);color:#fff}
 footer{padding:20px 0 30px;border-top:1px solid var(--line)}
 footer a{color:inherit}
 </style>
@@ -355,15 +359,17 @@ function players(A,H){
 function recent(g,A,H){
   const cls=v=>/^W/.test(v)?'W':/^L/.test(v)?'L':'';
   const pl=v=>v?`<span class="pill ${esc(v)}">${esc(v)}</span>`:'';
+  const rkc=v=>{const n=rk(v);if(!n)return'<span class="meta">—</span>';return `<span class="rkc ${n<=8?'top':n>=25?'bot':''}">${esc(v)}</span>`};
   return `<div class="two">${[A,H].map(t=>`<div>
     <h3>${badge(t)} ${esc(t.name)}</h3>
-    <div class="scroll"><table><thead><tr><th>Wk</th><th>Opp</th><th>Result</th><th>Line</th><th>ATS</th><th>O/U</th></tr></thead><tbody>${
-      t.recent.map(r=>`<tr><td>${esc(r.week)}</td><td>${esc(r.opp)}</td><td class="${cls(r.result)}">${esc(r.result)}</td><td>${esc(r.line)}</td><td>${pl(r.ats)}</td><td>${pl(r.ou)}</td></tr>`).join('')||'<tr><td colspan="6" class="meta">No games yet.</td></tr>'
+    <div class="scroll"><table><thead><tr><th>Wk</th><th>Opp</th><th>Opp D</th><th>Result</th><th>Line</th><th>ATS</th><th>O/U</th></tr></thead><tbody>${
+      t.recent.map(r=>`<tr><td>${esc(r.week)}</td><td>${esc(r.opp)}</td><td>${rkc(r.oppD)}</td><td class="${cls(r.result)}">${esc(r.result)}</td><td>${esc(r.line)}</td><td>${pl(r.ats)}</td><td>${pl(r.ou)}</td></tr>`).join('')||'<tr><td colspan="7" class="meta">No games yet.</td></tr>'
     }</tbody></table></div>
+    <p class="meta">Opp D / Opp O = that opponent's NFL rank in points allowed / points scored (this season through last week; final rank for last season's games). Green = top 8, red = bottom 8.</p>
     <ul class="notes">${t.trends.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
     ${t.all&&t.all.length?`<details class="all"><summary>All ${esc(g.id.slice(0,4))} games (${t.all.length})</summary>
-      <div class="scroll"><table><thead><tr><th>Wk</th><th>Opp</th><th>Result</th><th>Line</th><th>ATS</th><th>O/U</th><th>Weather</th></tr></thead><tbody>${
-      t.all.map(r=>`<tr><td>${esc(r.week)}</td><td>${esc(r.opp)}</td><td class="${cls(r.result)}">${esc(r.result)}</td><td>${esc(r.line)}</td><td>${pl(r.ats)}</td><td>${pl(r.ou)}</td><td class="meta">${esc(r.wx||'—')}</td></tr>`).join('')
+      <div class="scroll"><table><thead><tr><th>Wk</th><th>Opp</th><th>Opp D</th><th>Opp O</th><th>Result</th><th>Line</th><th>ATS</th><th>O/U</th><th>Weather</th></tr></thead><tbody>${
+      t.all.map(r=>`<tr><td>${esc(r.week)}</td><td>${esc(r.opp)}</td><td>${rkc(r.oppD)}</td><td>${rkc(r.oppO)}</td><td class="${cls(r.result)}">${esc(r.result)}</td><td>${esc(r.line)}</td><td>${pl(r.ats)}</td><td>${pl(r.ou)}</td><td class="meta">${esc(r.wx||'—')}</td></tr>`).join('')
       }</tbody></table></div></details>`:''}</div>`).join('')}</div>
     <h3 class="s">Head to head (last 5)</h3>
     <div class="scroll"><table><thead><tr><th>When</th><th>Score</th><th>Winner</th><th>Covered</th></tr></thead><tbody>${
