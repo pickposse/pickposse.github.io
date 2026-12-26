@@ -999,6 +999,17 @@ def main():
     for past in data["past"]:
         idx["seasons"][str(past)], _ = build_season(ctx, past, False)
     idx["seasons"][str(season)], current_week = build_season(ctx, season, True)
+    # List every season that has files, even if index.json was lost or damaged.
+    for name in sorted(os.listdir(OUT)):
+        if name.isdigit() and name not in idx["seasons"]:
+            weeks = []
+            for f in sorted(os.listdir(os.path.join(OUT, name)), key=lambda x: int(x[5:-5]) if x[5:-5].isdigit() else 0):
+                if f.startswith("week-") and f.endswith(".json"):
+                    d = json.load(open(os.path.join(OUT, name, f)))
+                    weeks.append({"week": d["week"], "label": d["label"], "games": len(d["games"]),
+                                  "done": all(g.get("final") for g in d["games"])})
+            if weeks:
+                idx["seasons"][name] = weeks
     idx["current"] = {"season": season, "week": current_week}
     idx["updated"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     json.dump(idx, open(idx_path, "w"), indent=1)
