@@ -156,9 +156,17 @@ def load():
                     "third_down_failed", "yardline_100", "fixed_drive", "fixed_drive_result", "weather", "temp", "wind"]
         p = fetch("pbp", f"play_by_play_{s}.csv.gz", required=False)
         data["pbp"].append(read_csv(p, usecols=lambda c: c in pbp_cols) if p else pd.DataFrame())
-    for k in ("team_week", "player_week", "inj", "pbp", "depth"):
+    data["snaps"] = [read_csv(fetch("snap_counts", f"snap_counts_{s}.csv", required=False),
+                              usecols=lambda c: c in ("season", "week", "team", "player", "offense_snaps", "offense_pct",
+                                                      "defense_snaps", "defense_pct", "st_pct")) for s in need]
+    for k in ("team_week", "player_week", "inj", "pbp", "depth", "snaps"):
         frames = [f for f in data[k] if not f.empty]
         data[k] = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    pw = data["player_week"]
+    if not pw.empty:  # keep only the columns the site uses; makes row loops much faster
+        keep = ["player_id", "player_display_name", "position", "team", "opponent_team", "season", "season_type",
+                "week", "game_id", "def_fumbles_forced"] + STAT_COLS
+        data["player_week"] = pw[[c for c in dict.fromkeys(keep) if c in pw]].copy()
     return data
 
 
@@ -865,7 +873,8 @@ def depth_block(dc, team, gameday, inj, season, week):
             pos = g["pos_abb"].iloc[0]
             if name == "Special teams" and pos not in ("PK", "P", "KR", "PR", "LS"):
                 continue
-            rows.append({"pos": pos, "p": [[r.player_name, status.get(r.gsis_id) or status.get(r.player_name) or ""]
+            rows.append({"pos": pos, "p": [[r.player_name, status.get(r.gsis_id) or status.get(r.player_name) or "",
+                                            r.gsis_id if isinstance(r.gsis_id, str) else ""]
                                            for r in g.itertuples()]})
         if name == "Offense":
             order = {p: i for i, p in enumerate(["QB", "RB", "WR", "TE", "LT", "LG", "C", "RG", "RT"])}
@@ -873,6 +882,109 @@ def depth_block(dc, team, gameday, inj, season, week):
         groups.append({"name": name, "formation": part["pos_grp"].iloc[0] if name != "Special teams" else "",
                        "rows": rows})
     return {"asOf": day, "groups": groups}
+
+
+# ---------------------------------------------------------------- player cards
+STAT_COLS = ["completions", "attempts", "passing_yards", "passing_tds", "passing_interceptions",
+             "carries", "rushing_yards", "rushing_tds", "receptions", "targets", "receiving_yards", "receiving_tds",
+             "def_tackles_solo", "def_tackle_assists", "def_tackles_for_loss", "def_sacks", "def_qb_hits",
+             "def_interceptions", "def_pass_defended", "def_fumbles_forced", "def_tds",
+             "fg_made", "fg_att", "pat_made", "pat_att"]
+
+
+def _lines(r, g):
+    """Readable stat lines for one player's totals (a Series) over g games."""
+    v = lambda c: float(r.get(c, 0) or 0)
+    out = []
+    if v("attempts") >= 5:
+        rate = passer_rating(v("completions"), v("attempts"), v("passing_yards"), v("passing_tds"), v("passing_interceptions"))
+        out.append(f"Passing: {int(v('completions'))}/{int(v('attempts'))}, {int(v('passing_yards')):,} yds, "
+                   f"{int(v('passing_tds'))} TD, {int(v('passing_interceptions'))} INT" + (f", {rate} rtg" if rate else ""))
+    if v("carries") >= 3:
+        out.append(f"Rushing: {int(v('carries'))} car, {int(v('rushing_yards')):,} yds "
+                   f"({v('rushing_yards') / v('carries'):.1f} avg), {int(v('rushing_tds'))} TD")
+    if v("targets") >= 2 or v("receptions") >= 1:
+        out.append(f"Receiving: {int(v('receptions'))} rec ({int(v('targets'))} tgt), {int(v('receiving_yards')):,} yds, "
+                   f"{int(v('receiving_tds'))} TD")
+    tk = v("def_tackles_solo") + v("def_tackle_assists")
+    if tk or v("def_sacks") or v("def_interceptions") or v("def_pass_defended"):
+        parts = [f"{int(tk)} tackles ({int(v('def_tackles_solo'))} solo)"]
+        for c, lab in (("def_tackles_for_loss", "TFL"), ("def_sacks", "sacks"), ("def_qb_hits", "QB hits"),
+                       ("def_interceptions", "INT"), ("def_pass_defended", "PD"), ("def_fumbles_forced", "FF"),
+                       ("def_tds", "TD")):
+            if v(c):
+                parts.append(f"{v(c):g} {lab}")
+        out.append("Defense: " + ", ".join(parts))
+    if v("fg_att") or v("pat_att"):
+        out.append(f"Kicking: {int(v('fg_made'))}/{int(v('fg_att'))} FG ({pct(v('fg_made'), v('fg_att'))}), "
+                   f"{int(v('pat_made'))}/{int(v('pat_att'))} XP")
+    return out
+
+
+def _game_line(r):
+    v = lambda c: float(getattr(r, c, 0) or 0)
+    bits = []
+    if v("attempts") >= 5:
+        bits.append(f"{int(v('completions'))}/{int(v('attempts'))} {int(v('passing_yards'))} yds {int(v('passing_tds'))} TD {int(v('passing_interceptions'))} INT")
+    if v("carries") >= 3:
+        bits.append(f"{int(v('carries'))} rush {int(v('rushing_yards'))} yds")
+    if v("targets") >= 1:
+        bits.append(f"{int(v('receptions'))} rec {int(v('receiving_yards'))} yds" + (f" {int(v('receiving_tds'))} TD" if v("receiving_tds") else ""))
+    tk = v("def_tackles_solo") + v("def_tackle_assists")
+    if tk or v("def_sacks") or v("def_interceptions"):
+        d = f"{int(tk)} tkl"
+        if v("def_sacks"):
+            d += f" {v('def_sacks'):g} sk"
+        if v("def_interceptions"):
+            d += f" {int(v('def_interceptions'))} INT"
+        bits.append(d)
+    if v("fg_att") or v("pat_att"):
+        bits.append(f"{int(v('fg_made'))}/{int(v('fg_att'))} FG")
+    return ", ".join(bits)
+
+
+def player_cards(data, ids_by_team, basis_season, basis_week):
+    """Stats card for every depth-chart player, using games of basis_season before basis_week."""
+    pw, sn = data["player_week"], data["snaps"]
+    out = {}
+    if pw.empty:
+        return out
+    p = pw[(pw["season"] == basis_season) & (pw["week"] < basis_week)]
+    cols = [c for c in STAT_COLS if c in p]
+    tot = p.groupby("player_id")[cols].sum()
+    games = p.groupby("player_id")["week"].nunique()
+    last3 = {pid: g.iloc[::-1] for pid, g in p.sort_values("week").groupby("player_id").tail(3).groupby("player_id")}
+    snaps = None
+    if not sn.empty:
+        s = sn[(sn["season"] == basis_season) & (sn["week"] < basis_week)]
+        snaps = s.groupby(["team", "player"]).agg(g=("week", "nunique"), off=("offense_pct", "mean"),
+                                                   de=("defense_pct", "mean"), st=("st_pct", "mean"),
+                                                   offn=("offense_snaps", "sum"), den=("defense_snaps", "sum"))
+    label = (f"{basis_season} season through {week_label(basis_week - 1)}" if basis_week <= 22 else f"{basis_season} season")
+    if basis_week == 19 and basis_season < data["season"]:
+        label = f"{basis_season} regular season"
+    for team, players in ids_by_team.items():
+        for pid, name in players:
+            card = {"n": name, "team": team, "basis": label}
+            if pid and pid in tot.index:
+                card["g"] = int(games.get(pid, 0))
+                card["lines"] = _lines(tot.loc[pid], card["g"])
+                last = last3.get(pid)
+                card["recent"] = ([f"Wk {int(r.week)} vs {r.opponent_team}: {_game_line(r)}" for r in last.itertuples() if _game_line(r)]
+                                  if last is not None else [])
+            if snaps is not None and (team, name) in snaps.index:
+                r = snaps.loc[(team, name)]
+                parts = []
+                if r.offn > 0 and round(r.off * 100) > 0:
+                    parts.append(f"{round(r.off * 100)}% of offensive snaps")
+                if r.den > 0 and round(r.de * 100) > 0:
+                    parts.append(f"{round(r.de * 100)}% of defensive snaps")
+                if r.st > 0.05:
+                    parts.append(f"{round(r.st * 100)}% of special teams")
+                card["snaps"] = f"Played in {int(r.g)} games · " + ", ".join(parts) if parts else f"Played in {int(r.g)} games"
+            if len(card) > 3 and pid:
+                out[pid] = card
+    return out
 
 # ---------------------------------------------------------------- line history
 def update_lines(games, season):
@@ -949,6 +1061,18 @@ def build_season(ctx, season, is_current):
                 print(f"  weather history for {r.game_id} failed: {e}")
                 info["wxHistory"] = None
             out_games.append(info)
+        ids_by_team = {}
+        for gi in out_games:
+            for t in gi["teams"]:
+                if t.get("depth"):
+                    seen = ids_by_team.setdefault(t["abbr"], [])
+                    for grp in t["depth"]["groups"]:
+                        for row in grp["rows"]:
+                            for pl in row["p"]:
+                                if len(pl) > 2 and pl[2] and (pl[2], pl[0]) not in seen:
+                                    seen.append((pl[2], pl[0]))
+        with open(os.path.join(OUT, str(season), f"players-{wk}.json"), "w") as f:
+            json.dump(player_cards(data, ids_by_team, basis_season, basis_week), f, separators=(",", ":"))
         doc = {"season": season, "week": wk, "label": week_label(wk), "basis": basis,
                "updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "games": out_games}
         with open(os.path.join(OUT, str(season), f"week-{wk}.json"), "w") as f:

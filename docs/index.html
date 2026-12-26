@@ -114,6 +114,16 @@ h4.dg{margin:14px 0 4px;font-family:Oswald,sans-serif;font-size:17px;color:var(-
 table.dc td{font-size:14px;padding:7px 6px}table.dc td.pos{font-weight:700;width:52px;color:var(--mut)}
 table.dc .st{font-size:11px;padding:2px 7px;margin-left:4px}
 .next{color:var(--good);font-weight:600}
+.pn{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer;min-height:28px}
+.pn.gone{text-decoration:line-through}
+.pcard{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.pcard[hidden]{display:none}
+.pcard-in{background:var(--bg);width:100%;max-width:560px;max-height:85vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 18px 28px;box-shadow:0 -8px 30px rgba(0,0,0,.3)}
+@media(min-width:700px){.pcard{align-items:center}.pcard-in{border-radius:18px}}
+.pchead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pchead h3{font-size:24px;display:flex;align-items:center;gap:8px}
+#pcClose{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-size:18px}
+.pcl{padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
 footer{padding:20px 0 30px;border-top:1px solid var(--line)}
 footer a{color:inherit}
 </style>
@@ -144,6 +154,12 @@ footer a{color:inherit}
   </div>
 </main>
 
+<div id="pcard" class="pcard" hidden>
+  <div class="pcard-in" role="dialog" aria-modal="true" aria-labelledby="pcName">
+    <div class="pchead"><h3 id="pcName"></h3><button id="pcClose" aria-label="Close">✕</button></div>
+    <div id="pcBody"></div>
+  </div>
+</div>
 <footer class="wrap meta">
   Data from <a href="https://github.com/nflverse" target="_blank" rel="noopener">nflverse</a>. Lines are nflverse's consensus lines; ATS and over/under results are figured from the closing line. Stats in each preview only count games played before that week. Weather: game-day conditions from the NFL's game data; forecasts from Open-Meteo, refreshed twice a day. Picks and notes are saved on this device only.
 </footer>
@@ -288,6 +304,22 @@ function overview(A,H){
   </tbody></table>`;
 }
 let PT=0,PV='players';
+const pn=(n,id,strike)=>id?`<button class="pn${strike?' gone':''}" data-pid="${esc(id)}" data-pname="${esc(n)}">${esc(n)}</button>`:(strike?`<s>${esc(n)}</s>`:esc(n));
+const cardCache={};
+async function showCard(id,name){
+  const key=doc.season+'-'+doc.week,dlg=$('pcard');
+  $('pcBody').innerHTML='<p class="meta">Loading…</p>';$('pcName').textContent=name;dlg.hidden=false;document.body.style.overflow='hidden';
+  try{cardCache[key]=cardCache[key]||await getJSON(`data/${doc.season}/players-${doc.week}.json`)}catch{$('pcBody').innerHTML='<p class="meta">Couldn\'t load player stats.</p>';return}
+  const c=cardCache[key][id];
+  if(!c){$('pcBody').innerHTML='<p class="meta">No stats recorded yet.</p>';return}
+  const t=doc.games.flatMap(g=>g.teams).find(x=>x.abbr===c.team);
+  $('pcName').innerHTML=`${t?badge(t):''} ${esc(c.n)}`;
+  $('pcBody').innerHTML=`<p class="meta">${esc(c.basis)}${c.g&&c.lines&&c.lines.length?` · ${c.g} games with stats`:''}</p>
+    ${(c.lines&&c.lines.length)?c.lines.map(l=>{const [a,...b]=l.split(': ');return `<div class="pcl"><b>${esc(a)}</b><br>${esc(b.join(': '))}</div>`}).join(''):'<div class="pcl meta">No individual stats (normal for offensive linemen).</div>'}
+    ${c.snaps?`<div class="pcl"><b>Playing time</b><br>${esc(c.snaps)}</div>`:''}
+    ${c.recent&&c.recent.length?`<div class="pcl"><b>Last games</b>${c.recent.map(x=>`<br>${esc(x)}`).join('')}</div>`:''}`;
+}
+function hideCard(){$('pcard').hidden=true;document.body.style.overflow=''}
 function players(A,H){
   const T=[A,H],t=T[PT]||A;
   const out=t.injuries.filter(j=>/^(Out|Doubtful|Questionable)/.test(j.status)).length;
@@ -297,10 +329,11 @@ function players(A,H){
   const asof=dep?`<p class="meta">ESPN depth chart as of ${esc(new Date(dep.asOf+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}))}, with this week's injury report. Inactives are announced about 90 minutes before kickoff.</p>`:'';
   const starters=()=>!dep?'<p class="meta">No depth chart available.</p>':asof+dep.groups.map(g=>`<h4 class="dg">${esc(g.name)}${g.formation?` <span class="meta">${esc(g.formation)}</span>`:''}</h4>
     <table class="dc"><tbody>${g.rows.filter(r=>g.name!=='Special teams'||['PK','P'].includes(r.pos)).map(r=>{const [n,st]=r.p[0]||['',''];
-      if(gone(st)){const nx=r.p.find(p=>!gone(p[1]));return `<tr><td class="pos">${esc(r.pos)}</td><td><s>${esc(n)}</s>${stc(st)}${nx?`<br><span class="next">→ ${esc(nx[0])}</span>${stc(nx[1])}`:''}</td></tr>`}
-      return `<tr><td class="pos">${esc(r.pos)}</td><td>${esc(n)}${stc(st)}</td></tr>`}).join('')}</tbody></table>`).join('');
+      const id=(r.p[0]||[])[2];
+      if(gone(st)){const nx=r.p.find(p=>!gone(p[1]));return `<tr><td class="pos">${esc(r.pos)}</td><td>${pn(n,id,1)}${stc(st)}${nx?`<br><span class="next">→ </span>${pn(nx[0],nx[2])}${stc(nx[1])}`:''}</td></tr>`}
+      return `<tr><td class="pos">${esc(r.pos)}</td><td>${pn(n,id)}${stc(st)}</td></tr>`}).join('')}</tbody></table>`).join('');
   const depth=()=>!dep?'<p class="meta">No depth chart available.</p>':asof+dep.groups.map(g=>`<h4 class="dg">${esc(g.name)}</h4>
-    <div class="scroll"><table class="dc"><thead><tr><th>Pos</th><th>1st</th><th>2nd</th><th>3rd</th></tr></thead><tbody>${g.rows.map(r=>`<tr><td class="pos">${esc(r.pos)}</td>${[0,1,2].map(i=>{const p=r.p[i];return `<td>${p?esc(p[0])+stc(p[1]):''}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`).join('');
+    <div class="scroll"><table class="dc"><thead><tr><th>Pos</th><th>1st</th><th>2nd</th><th>3rd</th></tr></thead><tbody>${g.rows.map(r=>`<tr><td class="pos">${esc(r.pos)}</td>${[0,1,2].map(i=>{const p=r.p[i];return `<td>${p?pn(p[0],p[2])+stc(p[1]):''}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`).join('');
   const flagged=dep?dep.groups.reduce((a,g)=>a+g.rows.filter(r=>r.p[0]&&gone(r.p[0][1])&&(g.name!=='Special teams'||['PK','P'].includes(r.pos))).length,0):0;
   const body=PV==='starters'?starters():PV==='depth'?depth():PV==='players'
     ?`<div class="scroll"><table><thead><tr><th>Player</th><th>Season</th></tr></thead><tbody>${
@@ -343,6 +376,8 @@ function recent(g,A,H){
 $('preview').addEventListener('click',e=>{
   const t=e.target.closest('[data-t]');
   if(t){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b===t)));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='tab-'+t.dataset.t));return}
+  const pb=e.target.closest('[data-pid]');
+  if(pb){showCard(pb.dataset.pid,pb.dataset.pname);return}
   const pt=e.target.closest('[data-pt],[data-pv]');
   if(pt&&current){if(pt.dataset.pt!=null)PT=+pt.dataset.pt;else PV=pt.dataset.pv;const [A,H]=current.g.teams;$('tab-players').innerHTML=players(A,H);return}
   const s=e.target.closest('[data-side]');
@@ -360,6 +395,9 @@ async function updateMyRecord(){
     for(const g of weekCache[k].games){const pk=picks[g.id];if(!pk||!pk.side||!g.final||!g.final.cover)continue;const t=pk.side==='away'?g.away:g.home;g.final.cover==='Push'?p++:g.final.cover===t?w++:l++}}
   if(w+l+p){$('myrec').hidden=false;$('myrec').textContent=`My picks ATS: ${w}-${l}${p?'-'+p:''}`}else $('myrec').hidden=true;
 }
+$('pcClose').addEventListener('click',hideCard);
+$('pcard').addEventListener('click',e=>{if(e.target.id==='pcard')hideCard()});
+addEventListener('keydown',e=>{if(e.key==='Escape')hideCard()});
 boot();
 }
 </script>
