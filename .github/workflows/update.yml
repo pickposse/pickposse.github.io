@@ -2,8 +2,18 @@ name: Update NFL data
 
 on:
   schedule:
-    # Every 3 hours (:17 past), so scores, injuries and forecasts stay fresh.
-    - cron: "17 */3 * * *"
+    # GitHub runs these on UTC time. Each extra slot is listed for both Eastern
+    # Standard (UTC-5) and Daylight (UTC-4) time, so it stays right all year;
+    # the duplicate run an hour apart just finds nothing new.
+    - cron: "17 */3 * * *"        # every 3 hours, every day (forecasts, lines)
+    - cron: "7 21,22 * * 3,4"     # Wed & Thu ~5:07 PM ET: practice / injury reports
+    - cron: "37 20,21 * * 5"      # Fri ~4:37 PM ET: final injury designations
+    - cron: "37 20,21 * 12,1 6"   # Sat ~4:37 PM ET in Dec & Jan: Saturday-game reports
+    - cron: "47 17-23 * * 0"      # Sun 1 PM - 7 PM ET (hourly scores)
+    - cron: "47 0-6 * * 1"        # Sun 7 PM - 1 AM ET (late games, Sunday night)
+    - cron: "47 3-6 * * 2"        # after Monday Night Football
+    - cron: "47 3-6 * * 5"        # after Thursday Night Football
+    - cron: "47 1-5 * 12,1 0"     # after Saturday night games in Dec & Jan
   workflow_dispatch: {}   # lets you run it by hand from the Actions tab
   push:                   # rebuild whenever the site's code changes
     branches: [main]
