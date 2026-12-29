@@ -95,7 +95,7 @@
     "week": 16,
     "label": "Week 16",
     "games": 16,
-    "done": false
+    "done": true
    },
    {
     "week": 17,
@@ -247,7 +247,7 @@
  },
  "current": {
   "season": 2026,
-  "week": 16
+  "week": 17
  },
- "updated": "2026-12-29T02:09Z"
+ "updated": "2026-12-29T05:12Z"
 }
