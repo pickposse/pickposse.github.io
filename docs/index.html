@@ -362,14 +362,14 @@ function recent(g,A,H){
   const rkc=v=>{const n=rk(v);if(!n)return'<span class="meta">—</span>';return `<span class="rkc ${n<=8?'top':n>=25?'bot':''}">${esc(v)}</span>`};
   return `<div class="two">${[A,H].map(t=>`<div>
     <h3>${badge(t)} ${esc(t.name)}</h3>
-    <div class="scroll"><table><thead><tr><th>Wk</th><th>Opp</th><th>Opp D</th><th>Result</th><th>Line</th><th>ATS</th><th>O/U</th></tr></thead><tbody>${
-      t.recent.map(r=>`<tr><td>${esc(r.week)}</td><td>${esc(r.opp)}</td><td>${rkc(r.oppD)}</td><td class="${cls(r.result)}">${esc(r.result)}</td><td>${esc(r.line)}</td><td>${pl(r.ats)}</td><td>${pl(r.ou)}</td></tr>`).join('')||'<tr><td colspan="7" class="meta">No games yet.</td></tr>'
+    <div class="scroll"><table><thead><tr><th>Wk</th><th>Opp</th><th>Result</th><th>Line</th><th>Opp D</th><th>ATS</th><th>O/U</th></tr></thead><tbody>${
+      t.recent.map(r=>`<tr><td>${esc(r.week)}</td><td>${esc(r.opp)}</td><td class="${cls(r.result)}">${esc(r.result)}</td><td>${esc(r.line)}</td><td>${rkc(r.oppD)}</td><td>${pl(r.ats)}</td><td>${pl(r.ou)}</td></tr>`).join('')||'<tr><td colspan="7" class="meta">No games yet.</td></tr>'
     }</tbody></table></div>
     <p class="meta">Opp D / Opp O = that opponent's NFL rank in points allowed / points scored (this season through last week; final rank for last season's games). Green = top 8, red = bottom 8.</p>
     <ul class="notes">${t.trends.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
     ${t.all&&t.all.length?`<details class="all"><summary>All ${esc(g.id.slice(0,4))} games (${t.all.length})</summary>
-      <div class="scroll"><table><thead><tr><th>Wk</th><th>Opp</th><th>Opp D</th><th>Opp O</th><th>Result</th><th>Line</th><th>ATS</th><th>O/U</th><th>Weather</th></tr></thead><tbody>${
-      t.all.map(r=>`<tr><td>${esc(r.week)}</td><td>${esc(r.opp)}</td><td>${rkc(r.oppD)}</td><td>${rkc(r.oppO)}</td><td class="${cls(r.result)}">${esc(r.result)}</td><td>${esc(r.line)}</td><td>${pl(r.ats)}</td><td>${pl(r.ou)}</td><td class="meta">${esc(r.wx||'—')}</td></tr>`).join('')
+      <div class="scroll"><table><thead><tr><th>Wk</th><th>Opp</th><th>Result</th><th>Line</th><th>Opp D</th><th>Opp O</th><th>ATS</th><th>O/U</th><th>Weather</th></tr></thead><tbody>${
+      t.all.map(r=>`<tr><td>${esc(r.week)}</td><td>${esc(r.opp)}</td><td class="${cls(r.result)}">${esc(r.result)}</td><td>${esc(r.line)}</td><td>${rkc(r.oppD)}</td><td>${rkc(r.oppO)}</td><td>${pl(r.ats)}</td><td>${pl(r.ou)}</td><td class="meta">${esc(r.wx||'—')}</td></tr>`).join('')
       }</tbody></table></div></details>`:''}</div>`).join('')}</div>
     <h3 class="s">Head to head (last 5)</h3>
     <div class="scroll"><table><thead><tr><th>When</th><th>Score</th><th>Winner</th><th>Covered</th></tr></thead><tbody>${
