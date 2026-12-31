@@ -186,7 +186,10 @@ async function boot(){
   try{idx=await getJSON('data/index.json')}catch(e){$('slateTitle').textContent='No data yet';$('slateMeta').textContent='The first update hasn\'t run yet. Check back in a few minutes.';return}
   const seasons=Object.keys(idx.seasons).sort().reverse();
   $('season').innerHTML=seasons.map(s=>`<option>${esc(s)}</option>`).join('');
-  const hash=location.hash.match(/^#(\d{4})-w(\d+)(?:-(.+))?$/);
+  // A new visit always opens the current week; the saved spot in the address
+  // only counts when the page is refreshed during the same visit.
+  let fresh=true;try{fresh=!sessionStorage.getItem('nflp:visit');sessionStorage.setItem('nflp:visit','1')}catch{}
+  const hash=fresh?null:location.hash.match(/^#(\d{4})-w(\d+)(?:-(.+))?$/);
   const season=hash&&idx.seasons[hash[1]]?hash[1]:String(idx.current.season);
   $('season').value=season;
   fillWeeks(hash&&hash[1]===season?+hash[2]:(+season===idx.current.season?idx.current.week:null));
